@@ -1,0 +1,69 @@
+# Static conversion review
+
+## Result
+
+PushGuard now has a browser-only HTML/CSS/JavaScript frontend and a deterministic JSON export of its existing fitted Random Forest. There is no frontend framework, bundler, CDN, external font, analytics library, inference server, external inference API, GPU requirement or paid-service integration.
+
+All original Python files, requirements, synthetic examples, notebook and model artifact are preserved. The previous README is archived verbatim at `docs/GRADIO_README.md`; `PROJECT_REVIEW.md` describes the earlier Python review. Neither notebook training cells nor any estimator's `fit` method were run.
+
+## Model export and equivalence
+
+The JSON contains every node of all **200 trees**: **66,188 total nodes**, including **32,994 splits**. It stores feature indices, both child indices, full-precision split thresholds and both class values at every node. Export size: **2,709,543 bytes**.
+
+The original `pushguard_model.pkl` SHA-256 remains:
+
+```text
+8fb3c953dbeb6f7c0b85848a88f27cc0c020bbcdbcf02bac8a27fa14522f652c
+```
+
+The exporter validates the original feature order, classes, estimator count and scikit-learn 1.6.1 version. `--check` compares the complete deterministic export against the supplied pickle. The JavaScript engine uses float32 inputs, sklearn's `<=` split direction, original leaf probabilities, the forest's arithmetic mean, and the first class on a tie. It does not apply display rounding during inference.
+
+### Python versus JavaScript
+
+| Test vectors | Count |
+| --- | ---: |
+| Provided synthetic examples | 2 |
+| All embedded numeric dataset rows, decoded without executing the notebook | 3,930 |
+| Deterministic random feature vectors | 2,048 |
+| Adjacent float32 probes on both sides of every original split, constrained to the path reaching that split | 65,988 |
+| **Total vectors** | **71,968** |
+
+All predicted classes matched. Maximum observed absolute probability difference was **1.11e-16**, below the test tolerance of **1e-12**. All **786,400** checked individual tree leaf selections matched on the examples and embedded dataset rows. The small probability difference is consistent with floating-point accumulation order; sklearn can accumulate trees in parallel while JavaScript traverses them in order. This verifies numerical conversion on the stated corpus, not all possible inputs or new model accuracy.
+
+The examples preserve their original results:
+
+| Example | Class | Credential probability | Benign probability |
+| --- | ---: | ---: | ---: |
+| Benign candidate | 0 | 0.005 | 0.995 |
+| Credential candidate | 1 | 1.0 | 0.0 |
+
+JavaScript unit tests also exercise missing/invalid inputs, nonfinite values, numeric overflow, float32 rounding, equality at a split, mean probabilities, tie behavior, schema mismatch and corrupt/cyclic tree rejection.
+
+## Interface and scope
+
+The responsive interface includes all 14 original features, both synthetic examples, clear required-input errors, prediction and probability panels, result JSON download, reset, loading/error/retry states, keyboard focus, accessible result announcements and reduced-motion support. Editing a feature invalidates the previous prediction so stale output cannot be downloaded as a current result.
+
+There is no raw-string input, code scanner, credential verification or invented preprocessing. The missing original extraction formulas, normalization rules, hint dictionaries and candidate discovery logic remain documented. Numeric checks enforce finite float32-representable inputs rather than guessed feature-specific ranges.
+
+## Local test results
+
+- Python 3.11.15 / scikit-learn 1.6.1: **6 tests passed**, including the original Gradio HTTP/API checks and the full Python/JavaScript parity suite.
+- Node 24: **4 JavaScript test groups passed**.
+- `scripts/export_model.py --check`: all 200 trees match the trusted original pickle.
+- `pip check`: no broken dependencies. JavaScript syntax, README static metadata and the eight-file deployment allowlist also passed checks.
+- Headless Google Chrome: both examples, 14 required fields, invalid/overflow inputs, stale-result clearing, reset, downloaded JSON contents, keyboard skip-link focus, missing-model error/retry and the completed probability bar passed. No horizontal overflow at **320, 390, 768, 1024 or 1440 pixels**.
+- Browser checks observed **zero uncaught page errors**, **zero unexpected console errors** and **zero external network requests**. The intentionally aborted model-asset request was handled by the app and successfully retried.
+- Desktop and mobile screenshots were generated and visually inspected. They are available locally at `artifacts/static-desktop.png` and `artifacts/static-mobile.png`, and the workflow saves browser artifacts in GitHub Actions.
+- Original Python files, model weights, examples, notebook and inference requirements show no changes relative to the preceding Git commit. Source and documentation credential-pattern checks found no matches.
+
+The preserved Gradio dependency stack emitted a Windows asyncio event-loop cleanup `ResourceWarning` during one combined test run; all six tests passed. This did not occur in the static browser application, which has no Python runtime. Local browser tests use installed Chrome with GPU disabled; CI installs Chromium. Remote Actions and live Space hosting must still be verified in their respective services.
+
+## Static deployment
+
+The root README selects `sdk: static` and `app_file: index.html`. The workflow sets the Space SDK to static for new Spaces, creates new targets as public, allows only runtime static assets, and preserves target-only files. The original pickle and Python development environment are excluded from uploads. The JSON tree parameters are intentionally downloadable by browsers.
+
+CI checks the deterministic export, JavaScript unit tests, Python/JS parity, preserved Gradio behavior and real Chromium UI before deployment. Pull requests cannot deploy. Repository variable `HF_SPACE_ID` and secret `HF_TOKEN` configure optional sync. The token is consumed only by the CI deployment action and never embedded in the frontend.
+
+The site itself uses no external API or secret. Deploying files to Hugging Face still requires its hosting upload mechanism. No paid account settings, compute upgrades or GPU resources were requested or configured.
+
+For migration, point `HF_SPACE_ID` to a Static HTML Space; the sync action's `space_sdk` creation flag does not by itself reconfigure an existing Gradio Space. No live Hugging Face build or remote GitHub Actions result is implied by the local tests.

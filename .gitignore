@@ -17,3 +17,6 @@ validation_folds.csv
 performance.png
 matrices.png
 PushGuard_results.zip
+artifacts/
+node_modules/
+.npm-cache/

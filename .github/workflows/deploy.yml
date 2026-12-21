@@ -1,4 +1,4 @@
-name: Sync to Hugging Face Space
+name: Test and deploy static PushGuard
 on:
   workflow_dispatch:
   push:
@@ -24,9 +24,24 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
       - run: python -m pip install -r requirements.txt
       - run: python -m pip check
+      - run: python scripts/export_model.py --check
+      - run: node --test tests/predictor.test.mjs
       - run: python -m unittest discover -s tests -v
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Save browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-browser-checks
+          path: artifacts/
   sync:
     needs: test
     if: ${{ github.event_name != 'pull_request' && vars.HF_SPACE_ID != '' }}
@@ -50,13 +65,12 @@ jobs:
           huggingface_repo_id: ${{ vars.HF_SPACE_ID }}
           hf_token: ${{ secrets.HF_TOKEN }}
           repo_type: space
-          space_sdk: gradio
-          private: 'true'
+          space_sdk: static
+          private: 'false'
           delete_removed: 'false'
           include: |
             README.md
-            app.py
-            features.py
+            index.html
+            static/*
+            model/forest.json
             examples.json
-            pushguard_model.pkl
-            requirements.txt

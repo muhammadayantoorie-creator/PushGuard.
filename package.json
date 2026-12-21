@@ -1,0 +1,14 @@
+{
+  "name": "pushguard-static",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Development tests only; the static Space needs no Node runtime or build.",
+  "scripts": {
+    "test": "node --test tests/predictor.test.mjs",
+    "test:browser": "node scripts/test_browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

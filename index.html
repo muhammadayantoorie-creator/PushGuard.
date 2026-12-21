@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PushGuard: browser-based credential candidate classification using the original 200-tree Random Forest.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#101b2b">
+  <title>PushGuard · Credential intelligence</title>
+  <link rel="icon" href="static/shield.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/styles.css">
+  <script type="module" src="static/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to classifier</a>
+  <aside class="sidebar">
+    <a class="brand" href="#workspace" aria-label="PushGuard home"><img src="static/shield.svg" alt="" width="36" height="40"><span>PushGuard<span class="brand-sub">CREDENTIAL INTELLIGENCE</span></span></a>
+    <div class="nav-label">WORKSPACE</div>
+    <nav aria-label="Main navigation">
+      <a class="nav-item active" href="#workspace"><span aria-hidden="true">▦</span> Candidate classifier <span class="nav-arrow" aria-hidden="true">↗</span></a>
+      <a class="nav-item" href="#model-details"><span aria-hidden="true">◇</span> Model overview</a>
+      <a class="nav-item" href="#about"><span aria-hidden="true">ⓘ</span> How it works</a>
+    </nav>
+    <div class="sidebar-note"><span class="local-icon" aria-hidden="true">⌁</span><strong>Your browser. Your data.</strong><p>Inference runs on your device. Feature values stay in this tab.</p><span class="small-pill">NO EXTERNAL INFERENCE</span></div>
+    <div class="sidebar-footer"><span class="status-dot"></span> Static edition <span>v1.0</span></div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="topbar"><a class="mobile-brand" href="#workspace"><img src="static/shield.svg" alt="" width="23" height="26">PushGuard</a><div class="breadcrumb">Workspace <span>/</span> <strong>Candidate classifier</strong></div><div class="browser-badge"><span class="status-dot"></span> Browser inference</div></header>
+    <main id="workspace">
+      <div class="page-heading"><div><div class="eyebrow">LOCAL SECURITY INTELLIGENCE</div><h1>A closer look at every candidate.</h1><p>Classify precomputed features with your original Random Forest model.</p></div><span class="edition-badge">STATIC HTML EDITION</span></div>
+
+      <section class="metrics" id="model-details" aria-label="Model overview">
+        <div class="metric"><span class="metric-icon" aria-hidden="true">⌘</span><div><span class="metric-label">Model architecture</span><strong>Random Forest</strong></div></div>
+        <div class="metric"><span class="metric-icon" aria-hidden="true">⋈</span><div><span class="metric-label">Original estimators</span><strong>200 <small>decision trees</small></strong></div></div>
+        <div class="metric"><span class="metric-icon" aria-hidden="true">≋</span><div><span class="metric-label">Input schema</span><strong>14 <small>numeric features</small></strong></div></div>
+        <div class="metric"><span class="metric-icon" aria-hidden="true">◎</span><div><span class="metric-label">Execution</span><strong>100% <small>in your browser</small></strong></div></div>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel input-panel" aria-labelledby="input-title">
+          <div class="panel-heading"><div class="section-title"><span class="section-number">01</span><div><h2 id="input-title">Candidate features</h2><p>Use a synthetic example or enter your 14 feature values.</p></div></div><span class="schema-label">FIXED SCHEMA</span></div>
+          <div class="example-bar"><span>Start with an example</span><div class="example-actions"><button type="button" id="example-benign" disabled><span class="example-dot benign-dot"></span> Benign candidate</button><button type="button" id="example-credential" disabled><span class="example-dot credential-dot"></span> Credential candidate</button></div></div>
+          <form id="feature-form" novalidate>
+            <fieldset><legend>CHARACTERISTICS <span>09 FEATURES</span></legend><div class="feature-grid" id="characteristics"></div></fieldset>
+            <fieldset class="context-fieldset"><legend>CONTEXT SIGNALS <span>05 FEATURES</span></legend><div class="feature-grid" id="context"></div></fieldset>
+            <div id="input-error" class="input-error" role="alert" hidden></div>
+            <div class="form-actions"><div><button class="primary-button" id="classify" type="submit" disabled>Classify candidate <span aria-hidden="true">→</span></button><button class="reset-button" id="reset" type="reset">Reset</button></div><span class="input-mode" id="input-mode" role="status">Manual input</span></div>
+          </form>
+        </section>
+
+        <aside class="results-column" aria-label="Classification output">
+          <section class="result-card" aria-labelledby="result-heading">
+            <div class="result-top"><span class="result-eyebrow">CLASSIFICATION OUTPUT</span><span class="result-live"><span class="status-dot"></span> LOCAL</span></div>
+            <div class="result-symbol" id="result-symbol" aria-hidden="true">◇</div>
+            <div class="result-state" id="result-state">READY WHEN YOU ARE</div>
+            <h2 id="result-heading">Know what you're<br>looking at.</h2>
+            <p class="result-description" id="result-description">Load an example or enter all 14 values to classify a candidate.</p>
+            <div id="result-output" aria-live="polite" aria-atomic="true"><span class="sr-only">No prediction yet.</span></div>
+            <div class="probability-block"><div class="probability-heading"><span>Credential probability</span><strong id="credential-probability">—</strong></div><div class="probability-track" role="progressbar" aria-label="Credential probability" aria-valuemin="0" aria-valuemax="100" id="probability-meter"><div id="probability-fill"></div></div><div class="probability-ends"><span>Likely benign</span><span>Potential credential</span></div></div>
+            <div class="result-details"><div><span>Benign probability</span><strong id="benign-probability">—</strong></div><div><span>Decision trees evaluated</span><strong id="tree-count">— / 200</strong></div><div><span>Predicted class</span><strong id="predicted-class">—</strong></div></div>
+            <button class="download-button" id="download" type="button" disabled>↓ &nbsp; Download result JSON</button>
+            <p class="probability-note">Model probabilities are not calibrated certainty. Review flagged candidates in context.</p>
+          </section>
+          <div class="model-status" role="status"><span class="status-dot" id="model-dot"></span><div><strong id="model-status">Loading original model…</strong><span id="model-status-detail">Preparing the 200-tree forest locally.</span></div><button id="retry" type="button" hidden>Retry</button></div>
+          <section class="scope-note"><span aria-hidden="true">ⓘ</span><div><h3>Features in. Classification out.</h3><p>This demo accepts numeric features only. It does not scan source code or verify credentials. Do not enter real secrets.</p></div></section>
+        </aside>
+      </div>
+
+      <section class="about-panel" id="about" aria-labelledby="about-heading"><div><div class="eyebrow">TRANSPARENT BY DESIGN</div><h2 id="about-heading">The same forest. A lighter footprint.</h2><p>All 200 original trees are exported to JSON. JavaScript follows their split thresholds and averages their leaf probabilities. No retraining, server inference, or external APIs.</p></div><div class="about-steps"><span><b>01</b> 14 numeric features</span><i aria-hidden="true">→</i><span><b>02</b> 200 original trees</span><i aria-hidden="true">→</i><span><b>03</b> Local prediction</span></div><p class="extraction-note">Original feature extraction formulas were not supplied. Feature names are preserved; no replacement formulas are assumed.</p></section>
+      <footer class="page-footer"><span>PushGuard <span class="footer-divider">/</span> Credential candidate classifier</span><span>Original model · scikit-learn 1.6.1</span></footer>
+    </main>
+  </div>
+  <noscript><div class="noscript">Enable JavaScript to run the model in your browser. No external inference service is used.</div></noscript>
+</body>
+</html>
