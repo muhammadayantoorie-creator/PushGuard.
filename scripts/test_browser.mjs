@@ -11,8 +11,9 @@ import { chromium } from 'playwright';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = join(root, 'artifacts');
 await mkdir(artifacts, { recursive: true });
-const files = new Set(['index.html', 'examples.json', 'model/forest.json',
-  'static/app.js', 'static/predictor.js', 'static/styles.css', 'static/shield.svg']);
+const files = new Set(['index.html', 'static/pushguard.js', 'static/styles.css', 'static/shield.svg']);
+const blockedAssets = new Set(['static/predictor.js', 'static/predictor.mjs', 'model/forest.json', 'examples.json']);
+const assetRequests = [];
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml' };
 let privateAssetOrigin;
@@ -22,12 +23,17 @@ const server = createServer(async (request, response) => {
     let html = await readFile(join(root, 'index.html'), 'utf8');
     html = html.replace('<head>', `<head><base href="${privateAssetOrigin}/">`)
       .replaceAll("'self'", `'self' ${privateAssetOrigin}`);
-    if (requestURL.searchParams.has('anonymous')) html = html.replace(' crossorigin="use-credentials"', '');
+    if (requestURL.searchParams.has('legacy')) {
+      html = html.replace('<script defer src="static/pushguard.js"></script>',
+        '<script type="module" crossorigin="use-credentials" src="static/legacy.js"></script>');
+    }
     response.writeHead(200, { 'Content-Type': 'text/html' });
     response.end(html);
     return;
   }
   const path = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
+  assetRequests.push(path);
+  if (blockedAssets.has(path)) { response.writeHead(401).end('Secondary assets are unavailable'); return; }
   if (!files.has(path)) { response.writeHead(404).end(); return; }
   try {
     const contents = await readFile(join(root, path));
@@ -45,8 +51,14 @@ const privateAssets = createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', origin);
   response.setHeader('Access-Control-Allow-Credentials', 'true');
   const path = new URL(request.url, origin).pathname.slice(1);
+  if (blockedAssets.has(path)) { response.writeHead(401).end('Secondary assets are unavailable'); return; }
   if (!request.headers.cookie?.includes(`pushguard_test_session=${session}`)) {
     response.writeHead(401).end('Authentication required');
+    return;
+  }
+  if (path === 'static/legacy.js') {
+    response.writeHead(200, { 'Content-Type': 'text/javascript' });
+    response.end('import "./predictor.js";');
     return;
   }
   if (!files.has(path)) { response.writeHead(404).end(); return; }
@@ -136,11 +148,15 @@ try {
   });
   await page.screenshot({ path: join(artifacts, 'static-mobile.png'), fullPage: true });
 
-  await page.route('**/model/forest.json', route => route.abort());
+  // A corrupted embedded model is rejected; retry reloads the corrected bundle.
+  const bundle = await readFile(join(root, 'static/pushguard.js'), 'utf8');
+  await page.route('**/static/pushguard.js', route => route.fulfill({
+    contentType: 'text/javascript', body: bundle.replace('"n_estimators":200', '"n_estimators":0'),
+  }));
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#model-status').textContent === 'Model unavailable');
   assert.equal(await page.getByRole('button', { name: 'Classify candidate' }).isDisabled(), true);
-  await page.unroute('**/model/forest.json');
+  await page.unroute('**/static/pushguard.js');
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await loaded();
   assert.equal(await page.locator('#input-error').isHidden(), true);
@@ -148,9 +164,11 @@ try {
   assert.deepEqual(errors, [], 'Uncaught page errors');
   assert.deepEqual(consoleErrors, [], 'Unexpected browser console errors');
   assert.deepEqual(externalRequests, [], 'External network requests');
+  assert.equal(assetRequests.some(path => blockedAssets.has(path)), false,
+    'The bundled app must not request the protected predictor or model/example JSON assets.');
 
-  // A private asset host needs credentials across the whole module graph and JSON fetches.
-  // Different localhost ports simulate an authenticated hosting/proxy origin boundary.
+  // Reproduce the observed imported-predictor 401, then prove that the bundle
+  // works while imported modules and separate model/example files remain blocked.
   const privateContext = await browser.newContext();
   const privateErrors = [], privateConsoleErrors = [];
   await privateContext.addCookies([{ name: 'pushguard_test_session', value: session,
@@ -161,11 +179,11 @@ try {
   });
   const negativeControl = await privateContext.newPage();
   const unauthorized = negativeControl.waitForResponse(response => response.status() === 401
-    && response.url().endsWith('/static/app.js'));
-  await negativeControl.goto(`${origin}/__test__/private?anonymous`);
+    && response.url().endsWith('/static/predictor.js'));
+  await negativeControl.goto(`${origin}/__test__/private?legacy`);
   await unauthorized;
   assert.equal(await negativeControl.locator('input[type=number]').count(), 0,
-    'The control should reproduce missing fields when module credentials are omitted.');
+    'The legacy module should reproduce empty inputs when its predictor import returns 401.');
   await negativeControl.close();
   const privatePage = await privateContext.newPage();
   privatePage.on('pageerror', error => privateErrors.push(error.message));
@@ -178,15 +196,17 @@ try {
     await privatePage.getByRole('button', { name: 'Classify candidate' }).click();
     assert.equal(await privatePage.locator('#result-heading').innerText(), label);
   }
-  for (const asset of ['static/app.js', 'static/predictor.js', 'model/forest.json', 'examples.json']) {
+  for (const asset of ['static/pushguard.js']) {
     assert.equal(authenticatedAssets.has(asset), true, `Authenticated request missing: ${asset}`);
   }
+  for (const asset of blockedAssets) assert.equal(authenticatedAssets.has(asset), false);
   assert.deepEqual(privateErrors, []);
   assert.deepEqual(privateConsoleErrors, []);
   await privateContext.close();
   console.log('Browser checks passed: desktop/mobile, 14 fields, both examples, input errors, stale results, reset, '
     + 'JSON download, keyboard focus, asset failure/retry, zero page/console errors and zero external requests. '
-    + 'Private-host regression: reproduced 401 without credentials, then verified authenticated modules and JSON with both predictions.');
+    + 'Private-host regression: reproduced predictor-import 401, then verified the bundled app with both predictions '
+    + 'while predictor and JSON endpoints remained unavailable.');
 } catch (error) {
   if (page) await page.screenshot({ path: join(artifacts, 'browser-error.png'), fullPage: true });
   throw error;

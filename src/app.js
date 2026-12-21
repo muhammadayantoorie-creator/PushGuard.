@@ -1,4 +1,6 @@
-import { FEATURES, parseFeatures, predict, validateModel } from './predictor.js';
+import { FEATURES, parseFeatures, predict, validateModel } from '../static/predictor.js';
+
+export function mountApp(modelData, exampleData) {
 
 const $ = id => document.getElementById(id);
 const form = $('feature-form');
@@ -56,19 +58,10 @@ function showExample(index) {
   $('classify').focus({ preventScroll: true });
 }
 
-async function loadModel() {
+function loadModel() {
   $('retry').hidden = true;
   $('model-status').textContent = 'Loading original model…';
   try {
-    const [modelResponse, examplesResponse] = await Promise.all([
-      fetch(new URL('../model/forest.json', import.meta.url), { credentials: 'include' }),
-      fetch(new URL('../examples.json', import.meta.url), { credentials: 'include' }),
-    ]);
-    if ([modelResponse.status, examplesResponse.status].some(status => status === 401 || status === 403)) {
-      throw new Error('Access denied. Sign in to the private Space and allow its authentication cookies, then retry.');
-    }
-    if (!modelResponse.ok || !examplesResponse.ok) throw new Error('Unable to load the local model files.');
-    const [modelData, exampleData] = await Promise.all([modelResponse.json(), examplesResponse.json()]);
     forest = validateModel(modelData);
     if (!Array.isArray(exampleData) || exampleData.length !== 2) throw new Error('The synthetic examples are missing.');
     exampleData.forEach(parseFeatures);
@@ -81,7 +74,7 @@ async function loadModel() {
     $('model-status').textContent = 'Model unavailable';
     $('model-status-detail').textContent = error.message;
     $('retry').hidden = false;
-    setError('Could not load the model. Check your connection and retry. For local use, serve this folder over HTTP.');
+    setError('Could not initialize the bundled model. Retry to reload the latest application.');
   }
 }
 
@@ -149,7 +142,7 @@ form.addEventListener('reset', () => {
 });
 $('example-benign').addEventListener('click', () => showExample(0));
 $('example-credential').addEventListener('click', () => showExample(1));
-$('retry').addEventListener('click', () => { setError(); loadModel(); });
+$('retry').addEventListener('click', () => window.location.reload());
 $('download').addEventListener('click', () => {
   if (!lastResult) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(lastResult, null, 2) + '\n'], { type: 'application/json' }));
@@ -160,3 +153,4 @@ $('download').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 loadModel();
+}

@@ -11,9 +11,9 @@ short_description: AI-powered credential detection using machine learning
 
 # PushGuard · Static edition
 
-A responsive credential candidate classifier that runs **entirely in your browser** using the original **200-tree Random Forest**. This edition needs no Python server, GPU, paid inference service, API key, external API, CDN, or frontend build step. It uses plain HTML, CSS and JavaScript with same-origin JSON assets.
+A responsive credential candidate classifier that runs **entirely in your browser** using the original **200-tree Random Forest**. The deployed app needs no Python server, GPU, paid inference service, API key, external API, CDN, or build step on Hugging Face. It uses plain HTML, CSS and JavaScript with embedded model data.
 
-The original Python app, notebook, dependencies and `pushguard_model.pkl` are preserved. The model was **not retrained or replaced**. The browser downloads its exported tree parameters in `model/forest.json` and performs inference locally; feature inputs are never sent to an inference server or saved by this app.
+The original Python app, notebook, dependencies and `pushguard_model.pkl` are preserved. The model was **not retrained or replaced**. The canonical tree export remains in `model/forest.json`. Its complete data, the prediction engine and both examples are packaged into **one classic browser script**, `static/pushguard.js`. There are no runtime module imports or separate model/example JSON requests. Feature inputs are never sent to an inference server or saved by this app.
 
 ## Use the classifier
 
@@ -44,21 +44,18 @@ Upload these files while preserving their paths:
 ```text
 README.md
 index.html
-examples.json
-static/app.js
-static/predictor.js
+static/pushguard.js
 static/styles.css
 static/shield.svg
-model/forest.json
 ```
 
-No `requirements.txt`, Python process, Node build or external inference endpoint is used by the deployed static app. Python files and the pickle remain in GitHub for preservation and verification; they are excluded from the Space sync allowlist. The forest JSON is a downloadable browser asset containing the original tree parameters.
+No `requirements.txt`, Python process, Node build or external inference endpoint is used by the deployed static app. Python files, the pickle, source JavaScript and canonical JSON remain in GitHub for preservation and verification; they are excluded from the Space sync allowlist. The generated browser bundle already contains every original tree parameter and both examples. It is committed, so Hugging Face only needs to serve static files.
 
 ### GitHub Actions
 
 Set repository Actions variable **`HF_SPACE_ID`** to the intended Static Space (`username/space-name`) and repository Actions secret **`HF_TOKEN`** to a fine-grained write token scoped to that Space. Never put tokens in code or ordinary repository variables. Tokens are used only by the deployment workflow, never in the static application. See [Hugging Face's official sync documentation](https://huggingface.co/docs/hub/repositories-github-actions).
 
-The workflow verifies the original export, runs JavaScript tests, checks Python/JavaScript parity and the preserved Gradio app, then tests the actual static page in Chromium. Deployment requires these checks to pass. Pull requests test only; pushes to `main` and manual dispatch can deploy when the Space variable is configured.
+The workflow verifies the original export and deterministic browser bundle, runs JavaScript tests, compares the exact shipped bundle against Python and checks the preserved Gradio app, then tests the actual static page in Chromium. Deployment requires these checks to pass. Pull requests test only; pushes to `main` and manual dispatch can deploy when the Space variable is configured.
 
 Sync specifies `space_sdk: static`, public creation (`private: false`), no deletion of target-only files, and an explicit static-asset allowlist. The action's SDK/visibility creation flags apply to **new** Spaces; for an existing target, verify its SDK and visibility in Hugging Face settings. Prefer a new Static Space when migrating an existing Gradio deployment. Actual Space creation, existing account configuration and remote deployment are not established by local tests.
 
@@ -70,17 +67,17 @@ From the project root, serve the static assets using any HTTP server, for exampl
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8000`. Serve over HTTP rather than opening `index.html` directly, because browsers restrict module imports and JSON fetches from `file://` URLs. No package installation is needed to use the static page.
+Open `http://127.0.0.1:8000`. Serving over HTTP matches the Static Space environment and browser security policies. No package installation is needed to use the static page.
 
 ### If the deployed page shows empty feature sections
 
-Both `static/app.js` and its imported `static/predictor.js` must be present and served as JavaScript. Browser modules require a JavaScript MIME type; an HTML login/error response or `application/octet-stream` will prevent initialization. Browser assets use `.js` for compatibility with hosts that do not recognize `.mjs`. The browser test server enables `X-Content-Type-Options: nosniff` and does not special-case `.mjs`.
+The HTML must load `static/pushguard.js` successfully. This is a classic deferred script containing the engine, all trees and examples; there is no imported predictor to authenticate separately. The browser test server enables `X-Content-Type-Options: nosniff` and verifies startup even when predictor and JSON endpoints return 401.
 
 After deployment completes, hard-refresh the Space with **Ctrl+Shift+R**. If the 14 inputs remain missing, inspect the browser Console and Network tabs for the failed script request and its response type. Do not paste credentials or access tokens when sharing diagnostics.
 
-A **401 Unauthorized** response is an authentication failure, not a MIME error. Private Space assets depend on your signed-in browser session. The entry module sets `crossorigin="use-credentials"`, and model/example fetches explicitly include credentials. This permits the browser to send its existing authentication cookies; no token is embedded in the application. The regression test reproduces a 401 with credentials omitted, then verifies both examples through authenticated module and JSON requests on a second local origin. See [the browser credentials setting](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/crossorigin).
+A **401 Unauthorized** response is an authentication failure, not a MIME error. Private Space hosting still depends on your signed-in browser session. The app does not embed tokens or change visibility. Bundling removes the secondary module and JSON requests that were failing; it does not grant access to an unauthenticated visitor. The regression test first reproduces a failing predictor import, then verifies that the bundled app works while that endpoint and the separate JSON endpoints remain unavailable.
 
-If the console still references `predictor.mjs`, the older deployment or cached HTML is still active; current imports use `predictor.js`. Wait for successful GitHub Actions synchronization before refreshing. If a private iframe still cannot authenticate because its cookies are blocked, open the Space app directly in a new tab and sign in. The app never asks for an access token and does not change the Space's visibility.
+If the console still requests `predictor.mjs`, `predictor.js` or `app.js`, the older deployment or cached HTML is active. Current HTML loads only `static/pushguard.js`. Wait for successful GitHub Actions synchronization before refreshing. If the private host blocks even this entry script because its cookies are unavailable, open the Space app directly in a new tab and sign in. The app never asks for an access token.
 
 ## Export and verify the preserved model
 
@@ -89,11 +86,12 @@ Use the existing Python 3.11 `.venv`, or create one with the pinned original req
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe scripts/export_model.py --check
+npm run check:bundle
 node --test tests/predictor.test.mjs
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-To regenerate only the JSON from the unchanged trusted artifact, run `scripts/export_model.py` without `--check`. The exporter never calls `fit`, never writes the pickle, and requires scikit-learn 1.6.1. It retains all **66,188 nodes**, including all **32,994 split nodes**, across all 200 estimators, with full-precision thresholds and node probabilities. It records the source artifact's SHA-256.
+To regenerate only the JSON from the unchanged trusted artifact, run `scripts/export_model.py` without `--check`. The exporter never calls `fit`, never writes the pickle, and requires scikit-learn 1.6.1. It retains all **66,188 nodes**, including all **32,994 split nodes**, across all 200 estimators, with full-precision thresholds and node probabilities. It records the source artifact's SHA-256. After changing JavaScript source or regenerating the export, run **`npm run build`** and commit the updated `static/pushguard.js`. The builder uses only Node built-ins and does not require `npm install`; `npm run check:bundle` rejects stale generated files.
 
 JavaScript uses `Math.fround` to match sklearn's float32 input conversion, `<=` for left branches, the original leaf probabilities, an average across 200 trees, and first-class selection on an exact probability tie. No rounding is applied during inference. Displayed percentages are rounded for readability; downloaded probabilities retain JavaScript double precision.
 
@@ -108,16 +106,18 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Tests cover desktop/mobile layouts, expected example outputs, required inputs, numeric overflow, stale-result clearing, reset, keyboard access, JSON download, missing model/retry and absence of external network requests. Screenshots go to ignored `artifacts/`. Tests do not execute notebook training cells.
+Tests cover desktop/mobile layouts, expected example outputs, required inputs, numeric overflow, stale-result clearing, reset, keyboard access, JSON download, corrupt bundled-model rejection/reload, absence of external network requests, and startup while secondary assets return 401. Screenshots go to ignored `artifacts/`. Tests do not execute notebook training cells.
 
 ## Project layout
 
 | File | Purpose |
 | --- | --- |
-| `index.html`, `static/styles.css`, `static/app.js` | Responsive static interface and form/result handling. |
-| `static/predictor.js` | Shared browser/Node inference engine, independent of DOM and dependencies. |
+| `index.html`, `static/styles.css`, `static/pushguard.js` | Deployed page, styles and generated self-contained browser runtime. |
+| `src/app.js` | Maintainable source for form and result handling, packaged into the runtime. |
+| `static/predictor.js` | Canonical inference engine source, independent of DOM and dependencies. Not imported at runtime. |
 | `model/forest.json` | Complete export of the original 200 fitted trees. |
 | `scripts/export_model.py` | Deterministic export and source-JSON consistency check. |
+| `scripts/build_static.mjs` | Dependency-free deterministic packager and stale-bundle check. |
 | `tests/test_static.py`, `tests/parity_runner.mjs`, `tests/predictor.test.mjs` | Python/JS probabilities, classes, leaves, boundaries, validation and tie behavior. |
 | `scripts/test_browser.mjs` | Actual Chromium UI checks, same-origin-only network and screenshots. |
 | `app.py`, `features.py`, `requirements.txt`, `tests/test_app.py` | Preserved original Python/Gradio inference and tests. |

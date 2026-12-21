@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Development tests only; the static Space needs no Node runtime or build.",
   "scripts": {
+    "build": "node scripts/build_static.mjs",
+    "check:bundle": "node scripts/build_static.mjs --check",
     "test": "node --test tests/predictor.test.mjs",
     "test:browser": "node scripts/test_browser.mjs"
   },

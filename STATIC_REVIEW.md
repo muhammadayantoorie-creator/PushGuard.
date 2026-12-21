@@ -2,7 +2,7 @@
 
 ## Result
 
-PushGuard now has a browser-only HTML/CSS/JavaScript frontend and a deterministic JSON export of its existing fitted Random Forest. There is no frontend framework, bundler, CDN, external font, analytics library, inference server, external inference API, GPU requirement or paid-service integration.
+PushGuard now has a browser-only HTML/CSS/JavaScript frontend and a deterministic JSON export of its existing fitted Random Forest. There is no frontend framework, CDN, external font, analytics library, inference server, external inference API, GPU requirement or paid-service integration. The current deployed runtime is one generated classic script, containing the engine, all model data and examples; a dependency-free Node packager prepares it before commit. No imports or model/example downloads are needed at runtime. Earlier module-based designs and their tests are documented below as review history.
 
 All original Python files, requirements, synthetic examples, notebook and model artifact are preserved. The previous README is archived verbatim at `docs/GRADIO_README.md`; `PROJECT_REVIEW.md` describes the earlier Python review. Neither notebook training cells nor any estimator's `fit` method were run.
 
@@ -71,6 +71,22 @@ After this change, all four JavaScript test groups, both export/parity tests, an
 A subsequent console screenshot identified **401 Unauthorized** on the imported `predictor.mjs` resource. This confirms an access/authentication failure; the earlier MIME hypothesis did not explain that response. The screenshot still referenced the older asset filename. The application now explicitly requests credentialed module loading using `crossorigin="use-credentials"`, which applies to imported modules, and credentialed model/example fetches. JSON 401/403 responses produce an actionable sign-in/cookie message. No bearer token, access token, credential value or visibility change was added.
 
 The browser suite now uses a second localhost origin serving assets behind an ephemeral, HttpOnly test-session cookie. A negative control removes `use-credentials`, reproducing a 401 and empty feature inputs. With the actual entry HTML, both JavaScript modules and both JSON assets authenticate successfully, all 14 fields render, and both synthetic predictions match their expected labels. This is a controlled authentication regression test rather than a claim that the private production host was inspected. The rest of the desktop/mobile, error/retry and download browser checks also passed.
+
+## Current resolution: remove protected secondary requests
+
+A further screenshot confirmed that the production private Space still returned 401 for `predictor.js`, despite the credentialed-module change. The earlier cookie fixture did not cover this observed restriction. The current implementation removes the failing request entirely:
+
+- `index.html` loads a single deferred classic script, `static/pushguard.js`.
+- The bundle contains the unchanged inference engine, all 200 original trees and both synthetic examples. It performs **no module imports and no model/example JSON fetches**.
+- `src/app.js` remains readable UI source, `static/predictor.js` remains the canonical engine source, and `model/forest.json` remains the preserved canonical export in GitHub.
+- `scripts/build_static.mjs` deterministically packages these sources and data without training or external tools. `npm run check:bundle` verifies the committed artifact before CI deployment.
+- The deployment allowlist now contains README, HTML, the complete bundle, CSS and the shield SVG. No Python process or Space build step is required. Existing Space visibility is unchanged.
+
+The browser test now reproduces the **exact failure shape**: the legacy entry loads but its imported predictor returns 401, leaving zero input fields. With the new bundle, the predictor and both JSON endpoints remain blocked, yet all 14 fields appear and both predictions succeed. Tests assert that none of those secondary endpoints are requested by the bundled app. Desktop/mobile layouts, validation, reset, stale-output clearing, download, and corrupt embedded-model rejection/reload all pass, with no unexpected page/console errors or external requests.
+
+The parity runner now executes the **exact committed browser bundle** in an isolated JavaScript context, intercepting only UI mounting. Its embedded parameters match the canonical JSON numerically. Across 71,968 vectors, all classes and 786,400 checked tree leaves match Python; the maximum observed probability difference was 2.22e-16. Four JavaScript unit groups, both Python parity/export tests, deterministic bundle checks and browser tests passed. No original Python files, examples, notebook, pickle weights or canonical JSON were modified.
+
+This addresses application dependence on the blocked asset; it does not change private-host access permissions or claim a verified production deployment. If the running Space still requests `predictor.js`, `predictor.mjs` or the old `app.js`, its deployment/cache is stale: current HTML references `static/pushguard.js` only.
 
 ## Static deployment
 
