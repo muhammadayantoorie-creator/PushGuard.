@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 .venv/
+.python/
+.uv-cache/
 venv/
 .env
 .env.*
@@ -9,3 +11,9 @@ venv/
 .gradio/
 .DS_Store
 Thumbs.db
+PushGuard_features.csv
+results.csv
+validation_folds.csv
+performance.png
+matrices.png
+PushGuard_results.zip

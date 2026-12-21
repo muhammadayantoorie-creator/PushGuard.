@@ -14,7 +14,9 @@ bundle = joblib.load(ROOT / "pushguard_model.pkl")
 if bundle["features"] != FEATURES or bundle["sklearn_version"] != sklearn.__version__:
     raise RuntimeError("Model feature schema or library version does not match.")
 model = bundle["model"]
-if list(model.classes_) != [0, 1] or model.n_features_in_ != len(FEATURES):
+if (list(model.classes_) != [0, 1]
+        or model.n_features_in_ != len(FEATURES)
+        or list(model.feature_names_in_) != FEATURES):
     raise RuntimeError("Unexpected model schema.")
 
 def predict(*values):
@@ -31,7 +33,7 @@ def predict(*values):
         "model_probability_benign": round(float(probs[0]), 4),
     }
 
-examples = json.loads((ROOT / "examples.json").read_text())
+examples = json.loads((ROOT / "examples.json").read_text(encoding="utf-8"))
 demo = gr.Interface(
     fn=predict,
     inputs=[gr.Number(label=name, value=None) for name in FEATURES],
