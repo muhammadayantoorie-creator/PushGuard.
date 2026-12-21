@@ -45,8 +45,8 @@ Upload these files while preserving their paths:
 README.md
 index.html
 examples.json
-static/app.mjs
-static/predictor.mjs
+static/app.js
+static/predictor.js
 static/styles.css
 static/shield.svg
 model/forest.json
@@ -71,6 +71,12 @@ python -m http.server 8000 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8000`. Serve over HTTP rather than opening `index.html` directly, because browsers restrict module imports and JSON fetches from `file://` URLs. No package installation is needed to use the static page.
+
+### If the deployed page shows empty feature sections
+
+Both `static/app.js` and its imported `static/predictor.js` must be present and served as JavaScript. Browser modules require a JavaScript MIME type; an HTML login/error response or `application/octet-stream` will prevent initialization. Browser assets use `.js` for compatibility with hosts that do not recognize `.mjs`. The browser test server enables `X-Content-Type-Options: nosniff` and does not special-case `.mjs`.
+
+After deployment completes, hard-refresh the Space with **Ctrl+Shift+R**. If the 14 inputs remain missing, inspect the browser Console and Network tabs for the failed script request and its response type. Do not paste credentials or access tokens when sharing diagnostics.
 
 ## Export and verify the preserved model
 
@@ -104,8 +110,8 @@ Tests cover desktop/mobile layouts, expected example outputs, required inputs, n
 
 | File | Purpose |
 | --- | --- |
-| `index.html`, `static/styles.css`, `static/app.mjs` | Responsive static interface and form/result handling. |
-| `static/predictor.mjs` | Shared browser/Node inference engine, independent of DOM and dependencies. |
+| `index.html`, `static/styles.css`, `static/app.js` | Responsive static interface and form/result handling. |
+| `static/predictor.js` | Shared browser/Node inference engine, independent of DOM and dependencies. |
 | `model/forest.json` | Complete export of the original 200 fitted trees. |
 | `scripts/export_model.py` | Deterministic export and source-JSON consistency check. |
 | `tests/test_static.py`, `tests/parity_runner.mjs`, `tests/predictor.test.mjs` | Python/JS probabilities, classes, leaves, boundaries, validation and tie behavior. |

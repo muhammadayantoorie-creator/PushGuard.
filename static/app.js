@@ -1,4 +1,4 @@
-import { FEATURES, parseFeatures, predict, validateModel } from './predictor.mjs';
+import { FEATURES, parseFeatures, predict, validateModel } from './predictor.js';
 
 const $ = id => document.getElementById(id);
 const form = $('feature-form');

@@ -58,6 +58,14 @@ There is no raw-string input, code scanner, credential verification or invented 
 
 The preserved Gradio dependency stack emitted a Windows asyncio event-loop cleanup `ResourceWarning` during one combined test run; all six tests passed. This did not occur in the static browser application, which has no Python runtime. Local browser tests use installed Chrome with GPU disabled; CI installs Chromium. Remote Actions and live Space hosting must still be verified in their respective services.
 
+## Follow-up: browser startup compatibility
+
+A deployed screenshot showed styled HTML with empty feature sections and disabled example buttons, consistent with the entry module not executing. The private Space's live network headers could not be inspected, so the precise remote failure is not independently confirmed. Browser modules are sensitive to response content types; the initial test server explicitly mapped `.mjs` to JavaScript and could therefore hide a hosting MIME mismatch.
+
+Browser-facing `app.mjs` and `predictor.mjs` were renamed to `app.js` and `predictor.js`, and all HTML, imports, tests and README paths were updated. Development-only Node scripts retain `.mjs`. The browser test server now serves `.js` as JavaScript, uses `X-Content-Type-Options: nosniff`, and treats unknown extensions as binary rather than supplying a special `.mjs` mapping.
+
+After this change, all four JavaScript test groups, both export/parity tests, and the complete desktop/mobile browser checks passed. All 71,968 class predictions and 786,400 checked tree leaves matched; maximum observed probability difference on this rerun was 2.22e-16 (parallel accumulation can vary at machine precision). Original Python files, pickle weights, exported JSON and README Space configuration were unchanged. The live private Space still requires deployment and a refreshed browser to confirm resolution.
+
 ## Static deployment
 
 The root README selects `sdk: static` and `app_file: index.html`. The workflow sets the Space SDK to static for new Spaces, creates new targets as public, allows only runtime static assets, and preserves target-only files. The original pickle and Python development environment are excluded from uploads. The JSON tree parameters are intentionally downloadable by browsers.

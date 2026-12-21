@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { FEATURES, parseFeatures, predict, validateModel } from '../static/predictor.mjs';
+import { FEATURES, parseFeatures, predict, validateModel } from '../static/predictor.js';
 
 const model = validateModel(JSON.parse(readFileSync(new URL('../model/forest.json', import.meta.url))));
 const examples = JSON.parse(readFileSync(new URL('../examples.json', import.meta.url)));

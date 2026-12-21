@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { predict, validateModel } from '../static/predictor.mjs';
+import { predict, validateModel } from '../static/predictor.js';
 
 const model = validateModel(JSON.parse(readFileSync(new URL('../model/forest.json', import.meta.url))));
 const { rows, leaf_rows = 0 } = JSON.parse(readFileSync(process.argv[2], 'utf8'));

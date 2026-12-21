@@ -1,4 +1,5 @@
 // Shared, dependency-free inference engine for the browser and parity tests.
+// Use .js for compatibility with static hosts that do not map .mjs MIME types.
 export const FEATURES = Object.freeze([
   'length_log', 'diversity', 'entropy', 'digits', 'upper', 'lower',
   'hex_fraction', 'dashes', 'spaces', 'placeholder', 'secret_hint',

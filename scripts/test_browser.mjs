@@ -11,15 +11,16 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = join(root, 'artifacts');
 await mkdir(artifacts, { recursive: true });
 const files = new Set(['index.html', 'examples.json', 'model/forest.json',
-  'static/app.mjs', 'static/predictor.mjs', 'static/styles.css', 'static/shield.svg']);
-const mime = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css',
+  'static/app.js', 'static/predictor.js', 'static/styles.css', 'static/shield.svg']);
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml' };
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
   if (!files.has(path)) { response.writeHead(404).end(); return; }
   try {
     const contents = await readFile(join(root, path));
-    response.writeHead(200, { 'Content-Type': mime[extname(path)] });
+    response.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff' });
     response.end(contents);
   } catch { response.writeHead(500).end(); }
 });
