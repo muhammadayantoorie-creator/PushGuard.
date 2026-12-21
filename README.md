@@ -6,7 +6,7 @@ colorTo: blue
 sdk: static
 app_file: index.html
 fullWidth: true
-short_description: Credential candidate classification, entirely in your browser.
+short_description: AI-powered credential detection using machine learning
 ---
 
 # PushGuard · Static edition
