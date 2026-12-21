@@ -66,6 +66,12 @@ Browser-facing `app.mjs` and `predictor.mjs` were renamed to `app.js` and `predi
 
 After this change, all four JavaScript test groups, both export/parity tests, and the complete desktop/mobile browser checks passed. All 71,968 class predictions and 786,400 checked tree leaves matched; maximum observed probability difference on this rerun was 2.22e-16 (parallel accumulation can vary at machine precision). Original Python files, pickle weights, exported JSON and README Space configuration were unchanged. The live private Space still requires deployment and a refreshed browser to confirm resolution.
 
+## Confirmed follow-up: private asset authentication
+
+A subsequent console screenshot identified **401 Unauthorized** on the imported `predictor.mjs` resource. This confirms an access/authentication failure; the earlier MIME hypothesis did not explain that response. The screenshot still referenced the older asset filename. The application now explicitly requests credentialed module loading using `crossorigin="use-credentials"`, which applies to imported modules, and credentialed model/example fetches. JSON 401/403 responses produce an actionable sign-in/cookie message. No bearer token, access token, credential value or visibility change was added.
+
+The browser suite now uses a second localhost origin serving assets behind an ephemeral, HttpOnly test-session cookie. A negative control removes `use-credentials`, reproducing a 401 and empty feature inputs. With the actual entry HTML, both JavaScript modules and both JSON assets authenticate successfully, all 14 fields render, and both synthetic predictions match their expected labels. This is a controlled authentication regression test rather than a claim that the private production host was inspected. The rest of the desktop/mobile, error/retry and download browser checks also passed.
+
 ## Static deployment
 
 The root README selects `sdk: static` and `app_file: index.html`. The workflow sets the Space SDK to static for new Spaces, creates new targets as public, allows only runtime static assets, and preserves target-only files. The original pickle and Python development environment are excluded from uploads. The JSON tree parameters are intentionally downloadable by browsers.

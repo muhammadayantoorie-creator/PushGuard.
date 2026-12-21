@@ -78,6 +78,10 @@ Both `static/app.js` and its imported `static/predictor.js` must be present and 
 
 After deployment completes, hard-refresh the Space with **Ctrl+Shift+R**. If the 14 inputs remain missing, inspect the browser Console and Network tabs for the failed script request and its response type. Do not paste credentials or access tokens when sharing diagnostics.
 
+A **401 Unauthorized** response is an authentication failure, not a MIME error. Private Space assets depend on your signed-in browser session. The entry module sets `crossorigin="use-credentials"`, and model/example fetches explicitly include credentials. This permits the browser to send its existing authentication cookies; no token is embedded in the application. The regression test reproduces a 401 with credentials omitted, then verifies both examples through authenticated module and JSON requests on a second local origin. See [the browser credentials setting](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/crossorigin).
+
+If the console still references `predictor.mjs`, the older deployment or cached HTML is still active; current imports use `predictor.js`. Wait for successful GitHub Actions synchronization before refreshing. If a private iframe still cannot authenticate because its cookies are blocked, open the Space app directly in a new tab and sign in. The app never asks for an access token and does not change the Space's visibility.
+
 ## Export and verify the preserved model
 
 Use the existing Python 3.11 `.venv`, or create one with the pinned original requirements. Node 24 is used for verification only.

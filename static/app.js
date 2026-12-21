@@ -61,9 +61,12 @@ async function loadModel() {
   $('model-status').textContent = 'Loading original model…';
   try {
     const [modelResponse, examplesResponse] = await Promise.all([
-      fetch(new URL('../model/forest.json', import.meta.url)),
-      fetch(new URL('../examples.json', import.meta.url)),
+      fetch(new URL('../model/forest.json', import.meta.url), { credentials: 'include' }),
+      fetch(new URL('../examples.json', import.meta.url), { credentials: 'include' }),
     ]);
+    if ([modelResponse.status, examplesResponse.status].some(status => status === 401 || status === 403)) {
+      throw new Error('Access denied. Sign in to the private Space and allow its authentication cookies, then retry.');
+    }
     if (!modelResponse.ok || !examplesResponse.ok) throw new Error('Unable to load the local model files.');
     const [modelData, exampleData] = await Promise.all([modelResponse.json(), examplesResponse.json()]);
     forest = validateModel(modelData);
