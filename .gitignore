@@ -20,3 +20,8 @@ PushGuard_results.zip
 artifacts/
 node_modules/
 .npm-cache/
+
+# Authorized local source datasets are never deployed or committed.
+data/private/
+PushGuard_Source_V2_Colab/
+PushGuard_Source_V2_*.zip

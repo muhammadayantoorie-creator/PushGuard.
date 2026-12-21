@@ -1,0 +1,16 @@
+{
+  "schema_id": "pushguard-source-v2",
+  "version": "2.0.0",
+  "legacy_compatible": false,
+  "representation": "UTF-8 text normalized CRLF/CR to LF; exact raw value slice, no unescaping or expression evaluation; source offsets are UTF-16 code units; value statistics use Unicode code points",
+  "features": ["v2_log_codepoint_length", "v2_distinct_codepoint_fraction", "v2_ascii_digit_fraction", "v2_ascii_upper_fraction", "v2_ascii_lower_fraction", "v2_ascii_symbol_fraction", "v2_horizontal_space_fraction", "v2_non_ascii_fraction", "v2_longest_run_fraction", "v2_contains_line_feed", "v2_credential_assignment", "v2_credential_comparison", "v2_provider_format", "v2_database_userinfo", "v2_complete_private_marker", "v2_runtime_reference"],
+  "formulas": ["log1p(L)", "distinct Unicode code points / max(1,L)", "ASCII digits / max(1,L)", "ASCII uppercase / max(1,L)", "ASCII lowercase / max(1,L)", "ASCII U+0021..007E excluding letters/digits / max(1,L)", "U+0020 or U+0009 / max(1,L)", "code points above U+007F / max(1,L)", "longest identical code-point run / max(1,L)", "raw value contains LF", "sensitive identifier in literal assignment/config/default", "sensitive identifier in equality/inequality or approved equality method", "entire value matches frozen provider regex", "supported URI has nonempty username:password authority", "complete private-key marker pair", "raw value/context matches a runtime reference"],
+  "sensitive_identifier": "(?:password|passwd|pwd|dbpass|apikey|apisecret|clientsecret|secretkey|accesskey|signingkey|encryptionkey|authorization|accesstoken|authtoken|token|secret|jwt|bearer)",
+  "ignored_identifier_suffix": "(?:label|hint|message|prompt|caption|description|placeholder|length|count|policy|required|visible|enabled)$",
+  "comparison_methods": ["equals", "equalsIgnoreCase"],
+  "provider_patterns": ["(?:AKIA|ASIA)[A-Z0-9]{16}", "gh[pousr]_[A-Za-z0-9]{30,255}", "github_pat_[A-Za-z0-9_]{40,255}", "glpat-[A-Za-z0-9_-]{20,200}", "xox[baprs]-[A-Za-z0-9-]{20,250}", "(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,200}", "AIza[A-Za-z0-9_-]{35}", "sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,200}", "npm_[A-Za-z0-9]{30,200}", "eyJ[A-Za-z0-9_-]{8,2048}\\.[A-Za-z0-9_-]{8,4096}\\.[A-Za-z0-9_-]{8,2048}"],
+  "database_schemes": ["postgres", "postgresql", "mysql", "mariadb", "mongodb", "mongodb+srv", "redis", "rediss", "amqp", "amqps", "mssql", "sqlserver"],
+  "runtime_value_pattern": "\\$\\{|\\{\\{|%\\([^)]+\\)s|^(?:process\\.env\\b|import\\.meta\\.env\\b|os\\.(?:getenv|environ)\\b|System\\.getenv\\b|Deno\\.env\\b|getenv\\b|(?:vault|secrets?|secretManager)\\.|!Ref\\b|!Sub\\b)",
+  "runtime_call_pattern": "(?:os\\.getenv|os\\.environ|process\\.env|System\\.getenv|Deno\\.env|getenv)\\s*[([]\\s*$",
+  "limits": {"max_file_bytes": 1048576, "max_value_units": 65536, "max_candidates_per_file": 2000, "context_lines": 2, "context_units_each_side": 2048}
+}

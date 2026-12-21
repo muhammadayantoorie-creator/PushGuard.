@@ -135,12 +135,14 @@ export function mountScanner({ workerSource, demos }) {
       const card = element('article', 'finding-card');
       const top = element('div', 'finding-title');
       const label = element('span', `severity severity-${finding.severity.toLowerCase()}`, finding.severity);
-      top.append(label, element('h3', '', finding.title), element('span', 'rule-label', 'RULE MATCH'));
+      top.append(label, element('h3', '', finding.title), element('span', 'rule-label', finding.modelProbability === null ? 'RULE MATCH' : finding.detectionMethod === 'Source-v2 model' ? 'SOURCE-V2 MODEL' : 'RULE + MODEL'));
       const location = element('div', 'finding-location');
       location.append(element('span', '', finding.fileName), element('span', '', `Line ${finding.line}${finding.endLine !== finding.line ? `–${finding.endLine}` : ''} · column ${finding.column}`), element('span', '', finding.language));
       const masked = element('div', 'finding-value');
       masked.append(element('code', '', finding.maskedValue), element('span', '', `${finding.characterCount} characters · value masked`));
-      const probability = element('p', 'unavailable-probability', 'Model probability: unavailable — original extractor missing.');
+      const probability = element('p', 'unavailable-probability', finding.modelProbability === null
+        ? 'Model probability unavailable for this finding.'
+        : `Source-v2 model: ${(finding.modelProbability * 100).toFixed(2)}% credential probability · class ${finding.modelPrediction} · uncalibrated`);
       probability.title = finding.probabilityReason;
       const details = document.createElement('details');
       details.append(element('summary', '', 'Evidence & recommendation'), element('p', '', finding.evidence),
@@ -158,7 +160,10 @@ export function mountScanner({ workerSource, demos }) {
     sc('stat-lines').textContent = result.totalLines.toLocaleString();
     sc('stat-findings').textContent = result.findings.length;
     sc('stat-critical').textContent = result.severityCounts.Critical + result.severityCounts.High;
-    sc('scan-status').textContent = `Scan complete · ${elapsed.toFixed(0)} ms · rules ${result.engine}`;
+    const preprocessing = result.sourcePreprocessing;
+    const featureStatus = preprocessing
+      ? ` · ${preprocessing.candidatesPrepared} candidates prepared · ${preprocessing.candidatesClassified} model predictions` : '';
+    sc('scan-status').textContent = `Scan complete · ${elapsed.toFixed(0)} ms · rules ${result.engine}${featureStatus}`;
     sc('scan-result-status').textContent = result.findings.length ? 'Review potential exposures' : 'No rule matches';
     sc('scan-truncated').hidden = !result.truncated;
     ['report-json', 'report-csv'].forEach(id => { sc(id).disabled = false; });

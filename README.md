@@ -13,7 +13,7 @@ short_description: AI-powered credential detection using machine learning
 
 A responsive browser security workspace for authorized code. Paste code, select files, or try synthetic demos; review masked findings, source locations, rule evidence and remediation recommendations; download masked JSON/CSV reports. Scanning uses a local worker and makes no network requests. The existing 200-tree Random Forest and all 14 manual numerical inputs are preserved in **Model lab**.
 
-**The original feature extractor is not available.** Source discovery uses documented rules, not guessed Random Forest inputs. Source findings show **model probability unavailable** and reports use `modelProbability: null`. Genuine model probabilities remain available for precomputed numerical inputs. The original model was not retrained or replaced. See [extractor recovery evidence and validated replacement strategy](docs/FEATURE_EXTRACTION_AND_VALIDATION.md).
+**The source-v2 prototype is active.** The scanner keeps rule matches and runs a separate 16-feature Random Forest locally. Compatible findings show uncalibrated probabilities, and rule findings without a compatible span report an unavailable probability. Model-only findings are labeled separately. The original 14-feature Random Forest is available in the manual lab.
 
 ## Use the scanner
 
@@ -41,7 +41,13 @@ Choose **Model lab** or **Random Forest lab** in navigation. It loads the origin
 | 6 | `lower` | 13 | `quoted` |
 | 7 | `hex_fraction` | 14 | `assignment` |
 
-The exact formulas, hint vocabularies and source-context rules cannot be recovered from names and numeric rows alone. The available notebook contains precomputed rows and classifier comparison cells, not the original extractor or model serialization cell. Source scanning never feeds invented vectors into this model. A separate model may be proposed and validated only after approval; the legacy artifact remains unchanged.
+The exact formulas, hint vocabularies and source-context rules cannot be recovered from names and numeric rows alone. The available notebook contains precomputed rows and classifier comparison cells, not the original extractor or model serialization cell. Source scanning never feeds invented vectors into this model. A separate preprocessing/training pipeline is prepared below; fitting and activation require approval. The legacy artifact remains unchanged.
+
+## Reproducible source-model preparation
+
+The original extractor could not be recovered. A **new, incompatible 16-feature source-v2 contract** is now implemented, shared by browser JavaScript and local Python preparation through Node. The new [training notebook](PushGuard_Source_V2_Training.ipynb) defaults to **training disabled**; it validates eight fabricated schema examples without fitting or writing weights. The current prototype uses the separately supplied and verified source-v2 export. The original model and manual lab remain available.
+
+See [pipeline, exact formulas, dataset requirements and approval gates](docs/SOURCE_V2_PIPELINE.md) and [prototype activation and validation report](docs/SOURCE_V2_ACTIVATION_REPORT.md). Training needs an approved, fully annotated source corpus with project/template leakage groups; the old numeric-only CSV cannot supply this. Future source-model activation is separate from training and keeps the existing free static deployment.
 
 ## Local preview
 

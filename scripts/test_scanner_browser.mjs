@@ -24,7 +24,7 @@ export async function exerciseScanner({ page, context, artifacts }) {
     assert.match(await page.locator('.finding-location').innerText(), /review.py/);
     assert.match(await page.locator('.finding-location').innerText(), /Line 2/);
     assert.equal((await page.locator('#scan-results-panel').innerText()).includes(sourceSecret), false);
-    assert.match(await page.locator('.unavailable-probability').innerText(), /unavailable/);
+    assert.match(await page.locator('.unavailable-probability').innerText(), /credential probability.*uncalibrated/);
     let downloaded = page.waitForEvent('download');
     await page.locator('#report-json').click();
     await (await downloaded).saveAs(join(artifacts, 'source-report.json'));
@@ -32,13 +32,21 @@ export async function exerciseScanner({ page, context, artifacts }) {
     assert.equal(json.includes(sourceSecret), false);
     assert.equal(json.includes('password ='), false);
     const report = JSON.parse(json);
-    assert.equal(report.modelAppliedToSource, false);
-    assert.equal(report.findings[0].modelProbability, null);
+    assert.equal(report.modelAppliedToSource, true);
+    assert.equal(report.sourcePreprocessing.schemaId, 'pushguard-source-v2');
+    assert.ok(report.sourcePreprocessing.candidatesPrepared >= 1);
+    assert.equal(report.sourcePreprocessing.candidatesClassified, report.sourcePreprocessing.candidatesPrepared);
+    assert.equal(report.sourcePreprocessing.calibrated, false);
+    assert.equal(report.sourcePreprocessing.modelStatus, 'trained-source-v2');
+    const probability = report.findings[0].modelProbability;
+    assert.ok(typeof probability === 'number' && probability > 0 && probability <= 1);
+    assert.match(await page.locator('.unavailable-probability').innerText(), new RegExp((probability * 100).toFixed(2) + '%'));
     assert.equal(report.findings[0].line, 2);
     downloaded = page.waitForEvent('download');
     await page.locator('#report-csv').click();
     await (await downloaded).saveAs(join(artifacts, 'source-report.csv'));
     assert.equal((await readFile(join(artifacts, 'source-report.csv'), 'utf8')).includes(sourceSecret), false);
+    assert.match(await readFile(join(artifacts, 'source-report.csv'), 'utf8'), /Uncalibrated/);
     assert.deepEqual(requests, [], 'Scanning/reporting must work offline without any HTTP requests.');
   } finally {
     await context.setOffline(false); context.off('request', requestListener);
@@ -59,7 +67,8 @@ export async function exerciseScanner({ page, context, artifacts }) {
   await page.locator('#report-json').click();
   await (await regressionDownload).saveAs(join(artifacts, 'password-regression-report.json'));
   const regressionReport = JSON.parse(await readFile(join(artifacts, 'password-regression-report.json'), 'utf8'));
-  assert.equal(regressionReport.findings.every(f => f.modelProbability === null), true);
+  assert.ok(regressionReport.findings.some(f => typeof f.modelProbability === 'number'));
+  assert.ok(regressionReport.findings.every(f => f.ruleId !== 'source-v2-model'));
   assert.equal(regressionReport.findings.some(f => f.sourceContext.kind === 'Literal comparison'), true);
 
   await page.getByRole('tab', { name: 'Upload files' }).click();
@@ -123,7 +132,9 @@ export async function exerciseScanner({ page, context, artifacts }) {
   await page.locator('#demo-select').selectOption('private-demo');
   await scan();
   assert.equal(await page.locator('.severity-critical').count(), 1);
-  assert.match(await page.locator('.finding-value').innerText(), /PRIVATE KEY REDACTED/);
+  const criticalFinding = page.locator('.finding-card').filter({ has: page.locator('.severity-critical') });
+  assert.match(await criticalFinding.locator('.finding-value').innerText(), /PRIVATE KEY REDACTED/);
+  assert.equal(await page.getByText('SOURCE-V2 MODEL', { exact: true }).count(), 1);
   await page.locator('#demo-select').selectOption('clean-demo');
   await scan();
   assert.equal(await page.locator('#stat-findings').innerText(), '0');

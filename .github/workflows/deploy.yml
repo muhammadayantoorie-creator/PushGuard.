@@ -34,6 +34,7 @@ jobs:
       - run: node scripts/build_static.mjs --check
       - run: node --test tests/predictor.test.mjs
       - run: node --test tests/scanner.test.mjs
+      - run: node --test tests/source-v2.test.mjs
       - run: node scripts/evaluate_scanner.mjs --check
       - run: node scripts/audit_training.mjs --check
       - run: node scripts/evaluate_source_pipeline.mjs --check
@@ -46,7 +47,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: static-browser-checks
-          path: artifacts/
+          path: artifacts/*.png
   sync:
     needs: test
     if: ${{ github.event_name != 'pull_request' && vars.HF_SPACE_ID != '' }}

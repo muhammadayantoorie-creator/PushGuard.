@@ -47,7 +47,7 @@ Source rules extract candidate occurrences, source locations and categories for 
 
 This is a strategy for review, **not training performed by this implementation**. It requires explicit approval and creates a separate model version; it never overwrites the existing artifact.
 
-For a concrete alternative contract, review [RETRAINING_PROPOSAL_V2.md](RETRAINING_PROPOSAL_V2.md). It deliberately proposes a different, 16-input schema so it cannot be mistaken for a compatible legacy extractor. No proposed feature is supplied to the existing model and no new model has been trained.
+The separate 16-input contract, executable preprocessing and default-disabled training notebook are now prepared: see [SOURCE_V2_PIPELINE.md](SOURCE_V2_PIPELINE.md). These deliberately different inputs cannot be mistaken for a compatible legacy extractor. No new feature is supplied to the existing model and no new model has been trained. The strategy below remains subject to data review and training approval.
 
 1. **Define a new contract first.** Select a documented candidate-discovery process and a versioned feature specification with explicit formulas, types, ranges, missing-value handling, context rules and test fixtures. A new contract must not claim to be the original 14-feature extractor. Retain the legacy model and manual interface independently.
 2. **Build an approved source-level corpus.** Use fabricated credentials and authorized code with labelled files, exact spans, categories and benign look-alikes across Python, JS, TS, Java, C++, JSON, YAML and ENV. Include runtime configuration, documentation examples, public identifiers, minified/generated files and split/encoded values. Record provenance and publishing rights. Do not collect or validate live secrets.

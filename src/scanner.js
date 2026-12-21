@@ -277,14 +277,16 @@ export function maskedScanReport(result) {
   if (!result || !Array.isArray(result.findings)) throw new Error('Run a scan before creating a report.');
   // Explicit allowlist: never serialize input code, candidate values, or editor state.
   return { formatVersion: 1, tool: 'PushGuard', generatedAt: new Date().toISOString(), engine: result.engine,
-    modelAppliedToSource: false, modelProbability: null,
+    modelAppliedToSource: result.modelAppliedToSource === true, modelProbability: null,
+    sourcePreprocessing: result.sourcePreprocessing || null,
     files: result.files.map(file => ({ name: file.name, language: file.language, bytes: file.bytes,
       lineCount: file.lineCount, findingCount: file.findingCount, findingsTruncated: file.findingsTruncated })),
     statistics: { filesScanned: result.files.length, linesScanned: result.totalLines, bytesScanned: result.totalBytes,
       findings: result.findings.length, severities: result.severityCounts, truncated: result.truncated },
     findings: result.findings.map(f => ({ fileName: f.fileName, line: f.line, endLine: f.endLine, column: f.column,
       category: f.category, severity: f.severity, ruleId: f.ruleId, maskedValue: f.maskedValue,
-      detectionMethod: f.detectionMethod, modelProbability: null, probabilityReason: f.probabilityReason,
+      detectionMethod: f.detectionMethod, modelProbability: f.modelProbability, modelPrediction: f.modelPrediction,
+      modelSchema: f.modelSchema, probabilityReason: f.probabilityReason,
       sourceContext: f.sourceContext,
       evidence: f.evidence, recommendation: f.recommendation })), limitations: result.limitations };
 }
@@ -296,8 +298,8 @@ export function scanReportCSV(result) {
     if (/^[\s\uFEFF]*[=+@-]/.test(text)) text = "'" + text;
     return '"' + text.replaceAll('"', '""') + '"';
   };
-  return [['File', 'Line', 'End line', 'Column', 'Category', 'Severity', 'Rule', 'Masked value', 'Model probability', 'Recommendation'],
+  return [['File', 'Line', 'End line', 'Column', 'Category', 'Severity', 'Rule', 'Masked value', 'Model probability', 'Probability calibration', 'Recommendation'],
     ...report.findings.map(f => [f.fileName, f.line, f.endLine, f.column, f.category, f.severity,
-      f.ruleId, f.maskedValue, 'Unavailable: original extractor missing', f.recommendation])]
+      f.ruleId, f.maskedValue, f.modelProbability === null ? 'Unavailable for this finding' : f.modelProbability, f.modelProbability === null ? '' : 'Uncalibrated', f.recommendation])]
     .map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
