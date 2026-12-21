@@ -35,16 +35,13 @@ export function mountScanner({ workerSource, demos }) {
     const manual = view === 'manual';
     sc('scanner-view').hidden = manual;
     sc('manual-view').hidden = !manual;
-    sc('scan-nav').classList.toggle('active', !manual);
-    sc('manual-nav').classList.toggle('active', manual);
-    sc('scan-nav').setAttribute('aria-current', manual ? 'false' : 'page');
-    sc('manual-nav').setAttribute('aria-current', manual ? 'page' : 'false');
     sc('view-scan').setAttribute('aria-pressed', String(!manual));
     sc('view-manual').setAttribute('aria-pressed', String(manual));
     sc('breadcrumb-view').textContent = manual ? 'Model lab' : 'Source scanner';
   }
-  ['scan-nav', 'view-scan', 'brand-home'].forEach(id => sc(id).addEventListener('click', event => { event.preventDefault(); setView('scanner'); }));
-  ['manual-nav', 'view-manual', 'open-model-lab'].forEach(id => sc(id).addEventListener('click', event => { event.preventDefault(); setView('manual'); }));
+  sc('view-scan').addEventListener('click', () => setView('scanner'));
+  sc('view-manual').addEventListener('click', () => setView('manual'));
+  sc('brand-home').addEventListener('click', () => setView('scanner'));
   sc('guide-nav').addEventListener('click', () => setView('scanner'));
   function setMode(next) {
     mode = next;

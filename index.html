@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="PushGuard: local source-code credential scanning and a preserved 200-tree Random Forest model lab.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <meta name="theme-color" content="#101b2b">
+  <meta name="theme-color" content="#FAFBF6">
   <title>PushGuard · Credential intelligence</title>
   <link rel="icon" href="static/shield.svg" type="image/svg+xml">
   <link rel="stylesheet" href="static/styles.css">
@@ -15,24 +15,29 @@
 <body>
   <a class="skip-link" href="#workspace">Skip to workspace</a>
   <aside class="sidebar">
-    <a class="brand" id="brand-home" href="#workspace" aria-label="PushGuard home"><img src="static/shield.svg" alt="" width="36" height="40"><span>PushGuard<span class="brand-sub">CREDENTIAL INTELLIGENCE</span></span></a>
-    <div class="nav-label">WORKSPACE</div>
-    <nav aria-label="Main navigation">
-      <a class="nav-item active" id="scan-nav" href="#workspace"><span aria-hidden="true">▦</span> Source scanner <span class="nav-arrow" aria-hidden="true">↗</span></a>
-      <a class="nav-item" id="manual-nav" href="#workspace"><span aria-hidden="true">◇</span> Random Forest lab</a>
-      <a class="nav-item" id="guide-nav" href="#scan-guide"><span aria-hidden="true">ⓘ</span> Coverage & limitations</a>
+    <a class="brand" id="brand-home" href="#workspace" aria-label="PushGuard home">
+      <img src="static/shield.svg" alt="" width="32" height="35">
+      <span>PushGuard</span>
+    </a>
+    <nav class="view-switch" aria-label="Workspace view">
+      <button type="button" id="view-scan" aria-pressed="true" aria-controls="scanner-view"><span aria-hidden="true">&#9638;</span> Source scanner</button>
+      <button type="button" id="view-manual" aria-pressed="false" aria-controls="manual-view"><span aria-hidden="true">&#9671;</span> Model lab</button>
+      <a id="guide-nav" href="#scan-guide"><span aria-hidden="true">&#9432;</span> Scan guide</a>
     </nav>
-    <div class="sidebar-note"><span class="local-icon" aria-hidden="true">⌁</span><strong>Your code stays with you.</strong><p>Scan in an isolated local worker. Code and reports stay in this tab until you download them.</p><span class="small-pill">NO UPLOADS · NO TELEMETRY</span></div>
-    <div class="sidebar-footer"><span class="status-dot"></span> Static edition <span>v1.0</span></div>
+    <div class="sidebar-note"><span class="status-dot"></span> Runs in your browser</div>
   </aside>
 
   <div class="app-shell">
-    <header class="topbar"><a class="mobile-brand" href="#workspace"><img src="static/shield.svg" alt="" width="23" height="26">PushGuard</a><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-view">Source scanner</strong></div><div class="browser-badge"><span class="status-dot"></span> Local processing only</div></header>
+    <header class="topbar">
+      <div class="breadcrumb">Workspace <span aria-hidden="true">/</span> <strong id="breadcrumb-view">Source scanner</strong></div>
+      <div class="browser-badge"><span class="status-dot"></span> Local processing</div>
+    </header>
     <main id="workspace">
-      <div class="view-switch" aria-label="Workspace view"><button type="button" id="view-scan" aria-pressed="true">Source scanner</button><button type="button" id="view-manual" aria-pressed="false">Model lab <span>200 trees</span></button></div>
       <section id="scanner-view" aria-labelledby="scanner-heading">
-        <div class="page-heading"><div><div class="eyebrow">PRIVATE BY DESIGN. LOCAL BY DEFAULT.</div><h1 id="scanner-heading">Find secrets before they ship.</h1><p>Inspect authorized source code for potential credentials. Your code never leaves this browser.</p></div><span class="edition-badge">BROWSER SECURITY WORKSPACE</span></div>
-        <div class="scan-scope-banner"><span class="scope-symbol" aria-hidden="true">◇</span><div><strong>Source-v2 prototype active</strong><p>The scanner combines detection rules with a local Random Forest. Compatible candidates show uncalibrated model probabilities.</p></div><button type="button" id="open-model-lab">Open model lab ↗</button></div>
+        <div class="page-heading scanner-hero">
+          <div><p class="eyebrow">Credential scanning</p><h1 id="scanner-heading">Find secrets before they ship.</h1><p>Scan source code for exposed credentials. Your code stays in this browser.</p></div>
+          <div class="hero-mark" aria-hidden="true"><img src="static/shield.svg" alt="" width="52" height="57"></div>
+        </div>
         <section class="metrics scan-metrics" aria-label="Scan statistics">
           <div class="metric"><span class="metric-icon" aria-hidden="true">⌘</span><div><span class="metric-label">FILES SCANNED</span><strong id="stat-files">—</strong></div></div>
           <div class="metric"><span class="metric-icon" aria-hidden="true">≋</span><div><span class="metric-label">LINES REVIEWED</span><strong id="stat-lines">—</strong></div></div>
@@ -41,37 +46,50 @@
         </section>
         <div class="scanner-workspace">
           <section class="panel source-panel" aria-labelledby="source-input-title">
-            <div class="panel-heading"><div class="section-title"><span class="section-number">01</span><div><h2 id="source-input-title">Your code. Your device.</h2><p>Paste code, select files, or try a fabricated demo.</p></div></div><span class="local-chip"><span class="status-dot"></span> LOCAL ONLY</span></div>
+            <div class="panel-heading"><div class="section-title"><div><h2 id="source-input-title">Source input</h2></div></div></div>
             <div class="input-tabs" role="tablist" aria-label="Source input mode"><button role="tab" type="button" id="mode-paste" aria-controls="input-paste" aria-selected="true">Paste code</button><button role="tab" type="button" id="mode-upload" aria-controls="input-upload" aria-selected="false" tabindex="-1">Upload files</button><button role="tab" type="button" id="mode-demo" aria-controls="input-demo" aria-selected="false" tabindex="-1">Synthetic demos</button></div>
             <div id="input-paste" class="source-input" role="tabpanel" aria-labelledby="mode-paste">
               <div class="editor-toolbar"><label>File name<input id="source-name" value="pasted-code" maxlength="140" spellcheck="false"></label><label>Language<select id="source-language"><option>Auto</option><option>Python</option><option>JavaScript</option><option>TypeScript</option><option>Java</option><option>C++</option><option>JSON</option><option>YAML</option><option>ENV</option></select></label></div>
-              <label class="sr-only" for="source-code">Source code to scan</label><textarea id="source-code" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="# Paste code you are authorized to review.&#10;# Or select Synthetic demos to explore the scanner.&#10;&#10;import os&#10;API_KEY = os.getenv(&quot;SERVICE_API_KEY&quot;)" aria-describedby="source-privacy"></textarea>
+              <label class="sr-only" for="source-code">Source code to scan</label><textarea id="source-code" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="# Paste code here to scan for credentials" aria-describedby="source-privacy"></textarea>
               <div class="editor-footer"><span id="editor-lines">0 lines</span><span id="editor-size">0.0 KiB</span><span>UTF-8 · plain text</span></div>
             </div>
             <div id="input-upload" class="source-input" role="tabpanel" aria-labelledby="mode-upload" hidden>
               <input id="source-files" type="file" multiple accept=".py,.js,.jsx,.mjs,.cjs,.ts,.tsx,.java,.cpp,.cc,.cxx,.h,.hpp,.json,.yaml,.yml,.env,.env.local,.env.production,.env.development,.env.test,.env.example,.pem,.key" hidden>
-              <div id="drop-zone" class="drop-zone"><div class="drop-symbol" aria-hidden="true">↑</div><h3>Drop code files here</h3><p>Files are read locally, never uploaded to a server.</p><button type="button" id="choose-files">Choose files</button><span>Python · JS / TS · Java · C++ · JSON · YAML · ENV</span></div>
+              <div id="drop-zone" class="drop-zone"><div class="drop-symbol" aria-hidden="true">↑</div><h3>Drop code files here</h3><p>Choose supported files or drag them into this area.</p><button type="button" id="choose-files">Choose files</button><span>Python · JS / TS · Java · C++ · JSON · YAML · ENV</span></div>
               <p id="upload-summary" class="upload-summary"></p><div id="queued-files"></div>
             </div>
-            <div id="input-demo" class="source-input demo-input" role="tabpanel" aria-labelledby="mode-demo" hidden><label for="demo-select">Choose a synthetic scenario</label><select id="demo-select"></select><p class="demo-disclaimer">All values are fabricated and non-operational. Private-key fixtures are marker text, not valid cryptographic keys.</p><pre id="demo-preview" tabindex="0" aria-label="Synthetic demo source"></pre></div>
+            <div id="input-demo" class="source-input demo-input" role="tabpanel" aria-labelledby="mode-demo" hidden><label for="demo-select">Choose a synthetic scenario</label><select id="demo-select"></select><p class="demo-disclaimer">Demo values are fabricated.</p><pre id="demo-preview" tabindex="0" aria-label="Synthetic demo source"></pre></div>
             <div id="scan-error" class="input-error" role="alert" hidden></div>
             <div class="scan-actions"><div><button type="button" class="primary-button" id="run-scan">Scan code →</button><button type="button" class="reset-button" id="scan-cancel" hidden>Cancel scan</button><button type="button" class="reset-button" id="clear-scan">Clear all</button></div><span id="scan-status" role="status">Ready to scan locally</span></div>
           </section>
-          <aside class="scanner-side"><section class="coverage-card"><span class="result-eyebrow">SCAN CAPABILITIES</span><h2>Catch the credentials.<br>Keep the context private.</h2><ul><li><span>01</span> API keys & provider formats</li><li><span>02</span> Hardcoded passwords</li><li><span>03</span> Authentication tokens</li><li><span>04</span> Database connection secrets</li><li><span>05</span> Private-key markers</li></ul><p>Findings are potential exposures. The scanner never calls a provider to verify a credential.</p><div class="side-local"><span class="status-dot"></span> Isolated local worker · masked reports</div></section><section class="scope-note" id="source-privacy"><span aria-hidden="true">ⓘ</span><div><h3>Review authorized code only.</h3><p>No storage, telemetry or network scanning. Limits: 20 files, 1 MiB per file, 5 MiB total. Reports contain masked values and no source code.</p></div></section></aside>
+          <aside class="scanner-side">
+            <section class="coverage-card" aria-labelledby="coverage-title">
+              <h2 id="coverage-title">What we check</h2>
+              <ul>
+                <li>API keys</li><li>Hardcoded passwords</li><li>Authentication tokens</li>
+                <li>Database credentials</li><li>Private-key markers</li>
+              </ul>
+            </section>
+            <section class="scope-note" id="source-privacy"><div><h3>File limits</h3><p>20 files per scan, up to 1 MiB each and 5 MiB total. Scan only code you are authorized to review.</p></div></section>
+          </aside>
         </div>
-        <section id="scan-empty" class="scan-empty"><span aria-hidden="true">⌁</span><div><h2>A clear view of potential exposures.</h2><p>Your findings, locations and recommendations will appear here after a scan.</p></div><span class="muted-chip">NOTHING SCANNED YET</span></section>
+        <section id="scan-empty" class="scan-empty" aria-label="Findings">
+          <h2>Findings</h2><p>Run a scan to see masked credentials and their locations.</p>
+        </section>
         <section id="scan-results-panel" class="scan-results-panel" aria-labelledby="findings-heading" hidden>
-          <div class="findings-header"><div><div class="eyebrow" id="scan-result-status">SCAN COMPLETE</div><h2 id="findings-heading">Findings & remediation</h2></div><div class="report-actions"><button id="report-json" type="button" disabled>↓ JSON report</button><button id="report-csv" type="button" disabled>↓ CSV report</button></div></div>
+          <div class="findings-header"><div><div class="eyebrow" id="scan-result-status">SCAN COMPLETE</div><h2 id="findings-heading">Findings</h2></div><div class="report-actions"><button id="report-json" type="button" disabled>↓ JSON report</button><button id="report-csv" type="button" disabled>↓ CSV report</button></div></div>
           <p id="scan-truncated" class="truncation-note" role="status" hidden>Finding limits were reached. Results are partial; scan smaller files or batches. Maximum 500 findings per file and 1,000 per scan.</p>
           <div class="finding-filters"><label>File<select id="finding-file"><option value="">All files</option></select></label><label>Severity<select id="finding-severity"><option value="">All severities</option><option>Critical</option><option>High</option><option>Medium</option></select></label><label>Category<select id="finding-category"><option value="">All categories</option><option>API key</option><option>Password</option><option>Authentication token</option><option>Database credential</option><option>Private key</option><option>Credential candidate</option></select></label><span id="visible-findings"></span></div>
           <div id="scan-results-list"></div>
           <section class="recommendations-panel"><h3>Recommended next steps</h3><ul id="scan-recommendations"></ul><p>Reports never include raw credential values or source contents. Rule severity is not a probability.</p></section>
         </section>
-        <section id="scan-guide" class="scanner-guide"><div><div class="eyebrow">COVERAGE WITH CLEAR LIMITS</div><h2>Source detection and model inference are different checks.</h2><p>Source scanning uses documented patterns and credential-like assignments across eight language families. It can miss obfuscated or dynamically assembled secrets and may flag synthetic or inactive values. No matches does not prove safety.</p></div><div><h3>Original AI model, preserved.</h3><p>The 200-tree Random Forest still accepts its exact 14 numerical features in the model lab. The source scanner uses the separate 16-feature source-v2 model. Check both the rule evidence and the uncalibrated model score when reviewing a finding.</p></div></section>
-        <footer class="page-footer"><span>PushGuard / Local source-code security workspace</span><span>Source rules · preserved Random Forest lab</span></footer>
+        <section id="scan-guide" class="scanner-guide">
+          <h2>Scan guide</h2>
+          <p>PushGuard combines rules with the 16-feature Source-v2 model. Probabilities are uncalibrated. Dynamic or obfuscated credentials can be missed. Review findings in context before taking action.</p>
+        </section>
       </section>
       <section id="manual-view" hidden>
-      <div class="page-heading"><div><div class="eyebrow">LOCAL SECURITY INTELLIGENCE</div><h1>A closer look at every candidate.</h1><p>Classify precomputed features with your original Random Forest model.</p></div><span class="edition-badge">STATIC HTML EDITION</span></div>
+      <div class="page-heading"><div><p class="eyebrow">Manual classification</p><h1>Random Forest lab</h1><p>Classify precomputed features with the original PushGuard model.</p></div></div>
 
       <section class="metrics" id="model-details" aria-label="Model overview">
         <div class="metric"><span class="metric-icon" aria-hidden="true">⌘</span><div><span class="metric-label">Model architecture</span><strong>Random Forest</strong></div></div>
@@ -82,7 +100,7 @@
 
       <div class="workspace-grid">
         <section class="panel input-panel" aria-labelledby="input-title">
-          <div class="panel-heading"><div class="section-title"><span class="section-number">01</span><div><h2 id="input-title">Candidate features</h2><p>Use a synthetic example or enter your 14 feature values.</p></div></div><span class="schema-label">FIXED SCHEMA</span></div>
+          <div class="panel-heading"><div class="section-title"><div><h2 id="input-title">Candidate features</h2><p>Use a synthetic example or enter your 14 feature values.</p></div></div></div>
           <div class="example-bar"><span>Start with an example</span><div class="example-actions"><button type="button" id="example-benign" disabled><span class="example-dot benign-dot"></span> Benign candidate</button><button type="button" id="example-credential" disabled><span class="example-dot credential-dot"></span> Credential candidate</button></div></div>
           <form id="feature-form" novalidate>
             <fieldset><legend>CHARACTERISTICS <span>09 FEATURES</span></legend><div class="feature-grid" id="characteristics"></div></fieldset>
@@ -97,7 +115,7 @@
             <div class="result-top"><span class="result-eyebrow">CLASSIFICATION OUTPUT</span><span class="result-live"><span class="status-dot"></span> LOCAL</span></div>
             <div class="result-symbol" id="result-symbol" aria-hidden="true">◇</div>
             <div class="result-state" id="result-state">READY WHEN YOU ARE</div>
-            <h2 id="result-heading">Know what you're<br>looking at.</h2>
+            <h2 id="result-heading">Know what you're looking at.</h2>
             <p class="result-description" id="result-description">Load an example or enter all 14 values to classify a candidate.</p>
             <div id="result-output" aria-live="polite" aria-atomic="true"><span class="sr-only">No prediction yet.</span></div>
             <div class="probability-block"><div class="probability-heading"><span>Credential probability</span><strong id="credential-probability">—</strong></div><div class="probability-track" role="progressbar" aria-label="Credential probability" aria-valuemin="0" aria-valuemax="100" id="probability-meter"><div id="probability-fill"></div></div><div class="probability-ends"><span>Likely benign</span><span>Potential credential</span></div></div>
@@ -110,8 +128,6 @@
         </aside>
       </div>
 
-      <section class="about-panel" id="about" aria-labelledby="about-heading"><div><div class="eyebrow">TRANSPARENT BY DESIGN</div><h2 id="about-heading">The same forest. A lighter footprint.</h2><p>All 200 original trees are exported to JSON. JavaScript follows their split thresholds and averages their leaf probabilities. No retraining, server inference, or external APIs.</p></div><div class="about-steps"><span><b>01</b> 14 numeric features</span><i aria-hidden="true">→</i><span><b>02</b> 200 original trees</span><i aria-hidden="true">→</i><span><b>03</b> Local prediction</span></div><p class="extraction-note">Original feature extraction formulas were not supplied. Feature names are preserved; no replacement formulas are assumed.</p></section>
-      <footer class="page-footer"><span>PushGuard <span class="footer-divider">/</span> Credential candidate classifier</span><span>Original model · scikit-learn 1.6.1</span></footer>
       </section>
     </main>
   </div>
