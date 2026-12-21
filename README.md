@@ -23,7 +23,7 @@ A responsive browser security workspace for authorized code. Paste code, select 
 4. Download **JSON report** or **CSV report**. Neither includes source contents or raw credential values. CSV file names receive formula-injection protection. File names remain report metadata.
 5. Use **Cancel scan** to stop a worker or **Clear all** to clear the interface. Input edits invalidate stale results and disable report download until the next completed scan.
 
-Rules recognize common API-key/provider formats, hardcoded password/token assignments, literal authorization values, database connection credentials and private-key PEM markers. They do not authenticate credentials or execute code. All displayed findings are potential exposures. **No matches is not proof of safety.** Static severity is not a probability. See the exact [rule contract and limitations](docs/SCANNER_RULES.md).
+Rules recognize common API-key/provider formats, hardcoded password/token assignments and comparisons, literal authorization values, database connection credentials and private-key PEM markers. Weak hardcoded passwords, numeric literals and bracket assignments are included; UI-label metadata is excluded. They do not authenticate credentials or execute code. All displayed findings are potential exposures. **No matches is not proof of safety.** Static severity is not a probability. See the exact [rule contract and limitations](docs/SCANNER_RULES.md).
 
 Limits: **20 files**, **1 MiB per file**, **5 MiB combined**, **500 reported findings per file**, **1,000 per scan**. Binary/NUL and invalid UTF-8 uploads are rejected. Truncated results are explicitly labelled. Source analysis is lexical, not a complete AST/parser or general vulnerability analyzer. It can miss obfuscated, encoded, concatenated and unsupported forms and can flag synthetic or inactive credentials.
 
@@ -85,6 +85,8 @@ Use Node 24 and the existing Python 3.11 environment with scikit-learn 1.6.1:
 ```powershell
 npm test
 npm run evaluate:scanner
+npm run evaluate:pipeline
+npm run audit:training
 npm run check:bundle
 .\.venv\Scripts\python.exe scripts/export_model.py --check
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -100,6 +102,10 @@ The model parity suite compares the exact committed bundle against Python on **7
 
 The separate source-scanner corpus has **32 hand-authored synthetic cases**. Current measured counts are **22 expected findings, 0 false positives, 0 false negatives on those fixtures**. The fixtures were authored with the rules and are not an independent or real-world benchmark. No repository-wide accuracy or recall is claimed. See [machine-readable evaluation](docs/scanner-evaluation.json) and [implementation/test review](SCANNER_REVIEW.md).
 
+The newer audit adds **18 password-development cases** and a **20-case synthetic challenge set frozen before fixes**. On the latter, source scanning measures **TP 10, FP 1, FN 3; precision 90.91%, recall 76.92%, F1 83.33%**. The known missed assembly/alias cases and non-authentication parser-token false positive remain reported. These small engineering fixtures are not a statistical holdout or real-world accuracy estimate, and no Random Forest model was applied to them. See [before-fix baseline](docs/source-pipeline-baseline.json), [current source evaluation](docs/source-pipeline-evaluation.json), and the [detailed integration audit](ML_INTEGRATION_REVIEW.md).
+
+Reproduce the historical rule baseline with `node scripts/evaluate_source_pipeline.mjs --against 7c1b1b4 --baseline` (requires that Git commit locally). Normal CI checks current tracked results with `node scripts/evaluate_source_pipeline.mjs --check`. `npm run audit:training` independently verifies the supplied numeric schema and preserved artifact; it does not invent original formulas. If those cannot be recovered, review the [separate v2 preprocessing/retraining proposal](docs/RETRAINING_PROPOSAL_V2.md) before approving any training.
+
 ## Architecture
 
 | File | Responsibility |
@@ -112,6 +118,8 @@ The separate source-scanner corpus has **32 hand-authored synthetic cases**. Cur
 | `model/forest.json`, `pushguard_model.pkl` | Canonical 200-tree export and preserved original scikit-learn artifact. |
 | `tests/scanner.test.mjs`, `tests/fixtures/scanner-corpus.mjs` | Source-rule regression/privacy/limit checks and labelled source fixtures. |
 | `scripts/evaluate_scanner.mjs` | Separate, reproducible source-fixture evaluation. |
+| `scripts/evaluate_source_pipeline.mjs`, `scripts/lib/source-metrics.mjs` | Versioned source-only TP/FP/FN, precision, recall and F1, including exact annotated spans and retained challenge failures. |
+| `scripts/audit_training.mjs`, `docs/training-audit.json` | Reproducible artifact/schema audit; original feature formulas remain unverified. |
 | `scripts/test_browser.mjs`, `scripts/test_scanner_browser.mjs` | Actual desktop/mobile, offline, upload, masking, report, worker and private-host browser checks. |
 | `app.py`, `features.py`, `requirements.txt`, `tests/test_app.py` | Unchanged original Python inference and tests. |
 | `docs/FEATURE_EXTRACTION_AND_VALIDATION.md` | Recovery evidence, required integration validation and proposed separately versioned retraining strategy. |

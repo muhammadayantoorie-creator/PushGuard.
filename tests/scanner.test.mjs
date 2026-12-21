@@ -3,6 +3,8 @@ import test from 'node:test';
 import { scanSource, scanSources, supportedSourceFile, sourceLanguage, maskedScanReport, scanReportCSV, SCAN_LIMITS } from '../src/scanner.js';
 import { SOURCE_DEMOS } from '../src/scan-demos.js';
 import { SCANNER_CORPUS } from './fixtures/scanner-corpus.mjs';
+import { SOURCE_DEVELOPMENT, SOURCE_CHALLENGE } from './fixtures/source-challenges.mjs';
+import { evaluateSourceCorpus } from '../scripts/lib/source-metrics.mjs';
 
 for (const fixture of SCANNER_CORPUS) {
   test(`source fixture: ${fixture.id}`, () => {
@@ -50,7 +52,7 @@ test('file, batch, binary and finding limits are enforced', () => {
 });
 test('synthetic demos are deterministic; the clean demo has no matches', () => {
   const counts = SOURCE_DEMOS.map(d => scanSources(d.files).findings.length);
-  assert.deepEqual(counts, [3, 2, 2, 1, 0]);
+  assert.deepEqual(counts, [3, 2, 2, 1, 0, 3]);
   JSON.parse(SOURCE_DEMOS.find(d=>d.id==='private-demo').files[0].content);
 });
 test('columns and multiline locations are one-based and secrets remain masked', () => {
@@ -86,4 +88,47 @@ test('semicolon database connection strings and global truncation are explicit',
   assert.equal(large.findings.length, 1000);
   assert.equal(large.truncated, true);
   assert.equal(large.files[2].findingsTruncated, true);
+});
+for (const fixture of SOURCE_DEVELOPMENT) {
+  test(`password investigation regression: ${fixture.id}`, () => {
+    const score = evaluateSourceCorpus([fixture], scanSource);
+    assert.equal(score.falsePositives, 0);
+    assert.equal(score.falseNegatives, 0);
+  });
+}
+test('challenge metrics report known misses and false positives without presenting RF scores', () => {
+  const score = evaluateSourceCorpus(SOURCE_CHALLENGE, scanSource);
+  assert.equal(score.truePositives, 10);
+  assert.equal(score.falsePositives, 1);
+  assert.equal(score.falseNegatives, 3);
+  assert.equal(score.precision, 10 / 11);
+  assert.equal(score.recall, 10 / 13);
+  assert.equal(score.f1, 20 / 24);
+  assert.equal(score.modelAppliedToSource, false);
+  assert.deepEqual(score.results.filter(row => row.falseNegatives).map(row => row.id),
+    ['known-miss-concatenation', 'known-miss-alias', 'known-miss-char-array']);
+});
+test('safe context metadata and reports do not expose raw code or passwords', () => {
+  const raw = 'PgContextRegression82!';
+  const result = scanSources([{ name:'a.py',content:`# surrounding context\nif password == "${raw}":\n    authorize()\n` }]);
+  assert.equal(result.findings[0].sourceContext.kind, 'Literal comparison');
+  assert.equal(result.findings[0].modelProbability, null);
+  assert.equal(JSON.stringify(result).includes(raw), false);
+  assert.equal(JSON.stringify(maskedScanReport(result)).includes('authorize()'), false);
+});
+test('inequality password guards are credential comparisons, not assignments', () => {
+  const result = scanSource({name:'login.js',content:'if (password !== "PgGuardNeverLive82!") deny();'});
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].ruleId, 'credential-comparison');
+});
+test('parenthesized numeric and bracket-comparison literals retain exact locations', () => {
+  const result = scanSource({name:'login.py',content:'password = (123456)\nif cfg["password"] != "PgBracketGuard82!": deny()'});
+  assert.equal(result.findings.length, 2);
+  assert.equal(result.findings[0].characterCount, 6);
+  assert.equal(result.findings[1].sourceContext.kind, 'Literal comparison');
+});
+test('database connection metadata on the preceding line does not reclassify an ordinary password', () => {
+  const result = scanSource({name:'config.py',content:'info = "Server=localhost;Database=demo"\npassword="PgOrdinary82!"'});
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].category, 'Password');
 });

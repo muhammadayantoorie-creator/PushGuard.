@@ -25,6 +25,8 @@ The workspace and every available Git commit were inspected. A read-only remote 
 
 The notebook decodes these already computed rows and compares five classifiers. Its only defined Python function is `folds`; no source-candidate discovery, string feature extractor, hint dictionaries or normalization implementation is present. The notebook has no model serialization cell. `features.py` validates finite numeric values and orders a DataFrame; it does not implement extraction. The pickle contains only `features`, `model`, and `sklearn_version`.
 
+A second audit also inspected the original sibling `PushGuard_Deployment.zip`: it contains the same deployment files, the same 13-cell numeric notebook, and only `predict`/`feature_frame` functions in its two Python files. The sibling original model matches the current artifact hash. The live remote still has only `main`. A reproducible tracked-content audit (`npm run audit:training`) now records all 14 names in order, artifact hashes, dataset columns/row count and unresolved formula status in `training-audit.json`; CI checks it without relying on sibling files or full Git history.
+
 The supplied CSV does not include original strings and source contexts paired with those vectors. Names and numeric values alone do not uniquely specify formulas, denominators, encodings, string lengths, smoothing, clipping, boolean context rules, or hint vocabularies. Guessing common definitions would not establish compatibility with this fitted forest.
 
 ## Current application behavior
@@ -44,6 +46,8 @@ Source rules extract candidate occurrences, source locations and categories for 
 ## Proposed retraining strategy if exact recovery is impossible
 
 This is a strategy for review, **not training performed by this implementation**. It requires explicit approval and creates a separate model version; it never overwrites the existing artifact.
+
+For a concrete alternative contract, review [RETRAINING_PROPOSAL_V2.md](RETRAINING_PROPOSAL_V2.md). It deliberately proposes a different, 16-input schema so it cannot be mistaken for a compatible legacy extractor. No proposed feature is supplied to the existing model and no new model has been trained.
 
 1. **Define a new contract first.** Select a documented candidate-discovery process and a versioned feature specification with explicit formulas, types, ranges, missing-value handling, context rules and test fixtures. A new contract must not claim to be the original 14-feature extractor. Retain the legacy model and manual interface independently.
 2. **Build an approved source-level corpus.** Use fabricated credentials and authorized code with labelled files, exact spans, categories and benign look-alikes across Python, JS, TS, Java, C++, JSON, YAML and ENV. Include runtime configuration, documentation examples, public identifiers, minified/generated files and split/encoded values. Record provenance and publishing rights. Do not collect or validate live secrets.

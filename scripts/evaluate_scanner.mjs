@@ -19,6 +19,7 @@ const report = { scope: 'Synthetic, hand-authored source-scanner regression fixt
   notARealWorldBenchmark: true, modelAppliedToSource: false, cases: cases.length,
   truePositives: tp, falsePositives: fp, falseNegatives: fn,
   precision: tp + fp ? tp / (tp + fp) : null, recall: tp + fn ? tp / (tp + fn) : null,
+  f1: 2 * tp + fp + fn ? 2 * tp / (2 * tp + fp + fn) : null,
   limitations: ['Fixtures were authored with the detection rules and do not constitute an independent holdout.',
     'No real-world accuracy, credential validity or repository-wide recall is inferred.',
     'Obfuscation, concatenation, unsupported formats and parser edge cases are not exhaustively covered.'], results: cases };

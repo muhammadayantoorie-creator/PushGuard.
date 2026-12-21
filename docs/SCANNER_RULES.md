@@ -1,6 +1,6 @@
 # Browser source-scanner contract
 
-The engine is `rules-1.0.0`. It is a credential-discovery tool, not a general vulnerability analyzer, compiler, credential validator or implementation of the original Random Forest feature formulas.
+The engine is `rules-1.1.0`. It is a credential-discovery tool, not a general vulnerability analyzer, compiler, credential validator or implementation of the original Random Forest feature formulas.
 
 ## Supported inputs
 
@@ -14,13 +14,15 @@ Limits are 20 files, 1 MiB per file, 5 MiB combined, 500 reported findings per f
 | --- | --- | --- |
 | Provider formats | Recognizes AWS access-key identifiers; GitHub, GitLab, Slack and npm tokens; Stripe, Google and `sk-` key formats. | Matching a format does not prove issuance or validity. An AWS identifier alone is not the secret access key. |
 | Authorization | Looks for literal Bearer/Basic values and JWT-like three-part strings. | Does not decode, authenticate, validate signatures or contact a provider. |
-| Credential assignment | Extracts quoted literals assigned to credential-like identifiers, plus bare ENV/YAML values and database connection-string passwords. Supports common Python/TS annotations. | Requires recognized names. API/token assignment candidates need at least 12 characters; password candidates may be shorter. This is a rule threshold, not a recovered model formula. |
+| Credential context | Extracts quoted/numeric password literals in assignments, bracket properties, equality/inequality and approved equality-method expressions, plus bare ENV/YAML values and database connection-string passwords. Supports common Python/TS annotations and whitespace/parenthesized literals. | Requires recognized names. API/token assignment candidates need at least 12 characters; password candidates may be shorter. This is a rule threshold, not a recovered model formula. |
 | Database URI | Detects supported connection schemes with a username/password authority. | Does not connect, decode all escaping variants or determine access privileges. |
 | Private-key markers | Recognizes complete private-key PEM marker pairs with a nontrivial body. | Does not parse cryptographic material, decrypt keys, verify key validity or detect every truncated/encoded form. |
 
-Common placeholders and runtime references (`os.getenv`, `process.env`, `${...}`, `!Ref`, etc.) are excluded. Recognizable-format matches take priority over overlapping generic assignment findings. Repeated occurrences on different lines are retained.
+Explicit redaction/placeholder markers and runtime references (`os.getenv`, `process.env`, `${...}`, `!Ref`, etc.) are excluded. Weak words such as `password`, `secret`, `test` and `changeme` are now flagged when hardcoded in password context rather than silently suppressed. UI-metadata suffixes such as `password_label`, `passwordHint` and `passwordPolicy` are excluded as non-credential fields. This is a lexical tradeoff, not semantic proof. Recognizable-format matches take priority over overlapping generic findings. Repeated occurrences on different lines are retained. Concatenated literals are not resolved; partial components are not reported as complete credentials.
 
 Locations are one-based lines and UTF-16 code-unit columns after CRLF/CR normalization. Multiline findings include an end line. A file is scanned as text regardless of which supported language originally produced it; this is not a guarantee of grammar-complete parsing.
+
+Findings additionally carry safe `sourceContext` metadata (rule syntax kind and a nearby line range), not raw source context and not the original model's `quoted`/`assignment` feature values. No verified 14-value vector is created.
 
 ## Output, masking and recommendations
 

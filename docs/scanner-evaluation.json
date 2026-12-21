@@ -8,6 +8,7 @@
   "falseNegatives": 0,
   "precision": 1,
   "recall": 1,
+  "f1": 1,
   "limitations": [
     "Fixtures were authored with the detection rules and do not constitute an independent holdout.",
     "No real-world accuracy, credential validity or repository-wide recall is inferred.",

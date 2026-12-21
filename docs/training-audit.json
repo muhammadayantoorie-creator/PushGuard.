@@ -1,0 +1,133 @@
+{
+  "scope": "Content audit of the supplied notebook, numerical validator and original model export",
+  "sourceToModelEnabled": false,
+  "preprocessingStatus": "unverified-original-extractor-unavailable",
+  "modelSha256": "8fb3c953dbeb6f7c0b85848a88f27cc0c020bbcdbcf02bac8a27fa14522f652c",
+  "sklearnVersion": "1.6.1",
+  "treeCount": 200,
+  "notebookSha256": "5e2c4e1d14b912533b1953c569f8c07ed107f1b654a62d9e4ee41b7e840a8c75",
+  "validatorSha256": "b9cf589c9c83f2f7abaeced7fd8b185fa789c4a92671de36c4717362e571f6b5",
+  "dataset": {
+    "sha256": "9740ce514471e8894b045d0f301302967ae8fe63a19486e9ac9a043b2b164c14",
+    "rows": 3930,
+    "columns": [
+      "group",
+      "kind",
+      "target",
+      "length_log",
+      "diversity",
+      "entropy",
+      "digits",
+      "upper",
+      "lower",
+      "hex_fraction",
+      "dashes",
+      "spaces",
+      "placeholder",
+      "secret_hint",
+      "benign_hint",
+      "quoted",
+      "assignment"
+    ],
+    "containsRawCandidateColumn": false,
+    "containsSourceContextColumn": false
+  },
+  "notebookFunctionNames": [
+    "folds"
+  ],
+  "validatorFunctionNames": [
+    "feature_frame"
+  ],
+  "featureOrderingVerified": true,
+  "featureDefinitions": [
+    {
+      "index": 0,
+      "name": "length_log",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 1,
+      "name": "diversity",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 2,
+      "name": "entropy",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 3,
+      "name": "digits",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 4,
+      "name": "upper",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 5,
+      "name": "lower",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 6,
+      "name": "hex_fraction",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 7,
+      "name": "dashes",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 8,
+      "name": "spaces",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 9,
+      "name": "placeholder",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 10,
+      "name": "secret_hint",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 11,
+      "name": "benign_hint",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 12,
+      "name": "quoted",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    },
+    {
+      "index": 13,
+      "name": "assignment",
+      "formulaVerified": false,
+      "status": "No authoritative string/context-to-feature implementation in supplied training artifacts."
+    }
+  ],
+  "notes": [
+    "The notebook consumes an embedded numeric CSV; matching column names establishes order, not extraction formulas.",
+    "Historical Git/remote-branch and original deployment-ZIP review is documented separately; CI may use a shallow checkout.",
+    "This audit intentionally does not derive or approximate any original feature formula."
+  ]
+}

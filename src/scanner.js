@@ -1,7 +1,7 @@
 // Local credential discovery rules. These are NOT the missing RF feature extractor.
 export const SCAN_LIMITS = Object.freeze({ maxFileBytes: 1048576, maxTotalBytes: 5242880,
   maxFiles: 20, maxFindingsPerFile: 500, maxFindings: 1000 });
-export const SCANNER_VERSION = 'rules-1.0.0';
+export const SCANNER_VERSION = 'rules-1.1.0';
 const SCAN_ENCODER = new TextEncoder();
 const SCAN_EXTENSIONS = { py: 'Python', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript',
   cjs: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', java: 'Java', cpp: 'C++', cc: 'C++',
@@ -28,27 +28,39 @@ export function supportedSourceFile(name) {
   return sourceLanguage(name) !== 'Code';
 }
 
-function scanPlaceholder(value) {
+function scanPlaceholder(value, allowWeakPassword = false) {
   const text = value.trim();
-  return !text || /^(?:null|none|undefined|true|false|secret|password|token|api[_-]?key|example|sample|test|dummy|changeme|replace[_ -]?me|redacted)$/i.test(text)
+  const semanticPlaceholder = /^(?:secret|password|token|api[_-]?key|example|sample|test|dummy|changeme|replace[_ -]?me)$/i.test(text);
+  return !text || /^(?:null|none|undefined|true|false|redacted)$/i.test(text)
+    || semanticPlaceholder && !allowWeakPassword
     || /^(?:your[_ -]|<[^>]+>|\*{3,}|x{4,}|\.{3,}|\[?redacted\]?)/i.test(text)
     || /\$\{|\{\{|%\([^)]+\)s/.test(text)
     || /^(?:process\.env\b|import\.meta\.env\b|os\.(?:getenv|environ)\b|System\.getenv\b|Deno\.env\b|getenv\b|(?:vault|secrets?|secretManager)\.|!Ref\b|!Sub\b)/i.test(text);
 }
 
 function scanCategory(key, context) {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  // UI labels and policy metadata are not password literals.
+  if (/^(?:label|hint|message|prompt|caption|description|placeholder|length|count|policy|required|visible|enabled)$/.test(words.at(-1))) return null;
   const name = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
-  if (/password|passwd/.test(name) || /^(?:pwd|pass|dbpass|dbpwd)$/.test(name)) {
+  if (words.some(word => /^(?:password|passwd|pwd|pass)$/.test(word)) || /(?:password|passwd|pwd|dbpass)$/.test(name)) {
     return /database|db|mysql|postgres|mongo|redis|sql/.test(name)
-      || /server=|database=|data source=/i.test(context) ? 'Database credential' : 'Password';
+      || /server=|database=|data source=/i.test(context.split('\n').at(-1)) ? 'Database credential' : 'Password';
   }
   if (/apikey|apisecret|clientsecret|secretkey|accesskey|signingkey|encryptionkey/.test(name) || name === 'secret') return 'API key';
   if (/^(?:authorization|auth|jwt|bearer)$/.test(name) || /(?:token|authkey)$/.test(name)) return 'Authentication token';
   return null;
 }
 
-function scanLiteral(text, start, allowBare) {
+function scanLiteral(text, start, allowBare, allowNumeric = false) {
   let position = start;
+  while (/\s/.test(text[position] || '\0')) position++;
+  const crossedLine = /[\r\n]/.test(text.slice(start, position));
+  const wrapped = text[position] === '(';
+  if (wrapped) {
+    position++;
+    while (/\s/.test(text[position] || '\0')) position++;
+  }
   const prefix = /^[rbuRfBuF]{1,3}(?=['"])/.exec(text.slice(position, position + 5));
   if (prefix) position += prefix[0].length;
   const quote = text[position];
@@ -62,6 +74,8 @@ function scanLiteral(text, start, allowBare) {
       if (text.startsWith(delimiter, position)) {
         const value = text.slice(valueStart, position);
         if (prefix && /f/i.test(prefix[0]) && /[{}]/.test(value)) return null;
+        const following = text.slice(position + delimiter.length).trimStart();
+        if (/^(?:\+|['"`])/.test(following) || wrapped && !following.startsWith(')')) return null;
         return { start: valueStart, end: position, value };
       }
       if (delimiter.length === 1 && quote !== '`' && /[\r\n]/.test(text[position])) return null;
@@ -69,7 +83,14 @@ function scanLiteral(text, start, allowBare) {
     }
     return null;
   }
-  if (!allowBare) return null;
+  if (allowNumeric) {
+    const numeric = /^[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?=$|[\s,;)}\]])/.exec(text.slice(position, position + 4096));
+    const following = numeric ? text.slice(position + numeric[0].length).trimStart() : '';
+    if (numeric && !/^[+*/%\-]/.test(following) && (!wrapped || following.startsWith(')'))) {
+      return { start: position, end: position + numeric[0].length, value: numeric[0] };
+    }
+  }
+  if (!allowBare || crossedLine || wrapped) return null;
   const tail = text.slice(position, Math.min(text.length, position + 4096));
   const value = tail.split(/[\r\n;,}"']/, 1)[0].replace(/[ \t]+#.*/, '').trimEnd();
   return value ? { start: position, end: position + value.length, value } : null;
@@ -101,10 +122,11 @@ export function scanSource(file, options = {}) {
   const candidates = [];
   const cap = Math.min(options.maxFindings || SCAN_LIMITS.maxFindingsPerFile, SCAN_LIMITS.maxFindingsPerFile);
   let truncated = false;
-  const collect = (start, end, value, ruleId, title, category, severity, priority, evidence) => {
+  const collect = (start, end, value, ruleId, title, category, severity, priority, evidence, settings = {}) => {
     if (candidates.length >= cap * 4) { truncated = true; return; }
-    if (scanPlaceholder(value)) return;
-    candidates.push({ start, end, value, ruleId, title, category, severity, priority, evidence });
+    if (scanPlaceholder(value, settings.allowWeakPassword)) return;
+    candidates.push({ start, end, value, ruleId, title, category, severity, priority, evidence,
+      contextKind: settings.contextKind || 'Recognizable text format' });
   };
 
   // PEM markers are detected as text. No key parsing, decryption or validity check.
@@ -112,8 +134,9 @@ export function scanSource(file, options = {}) {
   for (const match of text.matchAll(pem)) {
     const bodyStart = match.index + match[0].length;
     const marker = `-----END ${match[1]}-----`;
-    const end = text.indexOf(marker, bodyStart);
-    if (end < 0 || end - bodyStart > 65536) continue;
+    const relativeEnd = text.slice(bodyStart, bodyStart + 65536 + marker.length).indexOf(marker);
+    if (relativeEnd < 0) continue;
+    const end = bodyStart + relativeEnd;
     const body = text.slice(bodyStart, end).trim();
     if (body.length < 16 || scanPlaceholder(body)) continue;
     collect(match.index, end + marker.length, text.slice(match.index, end + marker.length),
@@ -162,19 +185,47 @@ export function scanSource(file, options = {}) {
     if (candidates.length >= cap * 4) { truncated = true; break; }
   }
 
-  const assignments = /["']?([A-Za-z_$][A-Za-z0-9_$.-]{0,99})["']?[ \t]*(?::[ \t]*(?:str|string|String|char|Optional\[[\w .|]+\])[ \t]*)?[=:][ \t]*/g;
-  for (const match of text.matchAll(assignments)) {
-    const context = text.slice(Math.max(0, match.index - 120), match.index);
-    const category = scanCategory(match[1], context);
-    if (!category) continue;
-    const literal = scanLiteral(text, match.index + match[0].length, language === 'ENV' || language === 'YAML'
-      || category === 'Database credential' && /server=|database=|data source=/i.test(context));
-    if (!literal || scanPlaceholder(literal.value)) continue;
+  function inspectCredential(key, valueStart, contextStart, kind) {
+    const context = text.slice(Math.max(0, contextStart - 120), contextStart);
+    const category = scanCategory(key, context);
+    if (!category) return;
+    const weakPassword = category === 'Password' || category === 'Database credential';
+    const literal = scanLiteral(text, valueStart, kind === 'assignment' && (language === 'ENV' || language === 'YAML'
+      || category === 'Database credential' && /server=|database=|data source=/i.test(context.split('\n').at(-1))), weakPassword);
+    if (!literal || scanPlaceholder(literal.value, weakPassword)) return;
     const minimum = /Password|Database/.test(category) ? 1 : 12;
-    if (literal.value.trim().length < minimum) continue;
-    collect(literal.start, literal.end, literal.value, 'credential-assignment', `Hardcoded ${category.toLowerCase()}`,
-      category, category === 'Password' || category === 'Database credential' ? 'High' : 'Medium', 30,
-      'A literal value is assigned to a credential-like identifier. This is a contextual rule, not model inference.');
+    if (literal.value.trim().length < minimum) return;
+    collect(literal.start, literal.end, literal.value, kind === 'assignment' ? 'credential-assignment' : 'credential-comparison',
+      `Hardcoded ${category.toLowerCase()}`, category, weakPassword ? 'High' : 'Medium', 30,
+      kind === 'assignment' ? 'A literal value is assigned to a credential-like identifier. This is a contextual rule, not model inference.'
+        : 'A literal value is compared with a credential-like identifier. This is a contextual rule, not model inference.',
+      { allowWeakPassword: weakPassword, contextKind: kind === 'assignment' ? 'Literal assignment' : 'Literal comparison' });
+  }
+  const assignments = /["']?([A-Za-z_$][A-Za-z0-9_$.-]{0,99})["']?(?:[ \t]*\])?[ \t]*(?::[ \t]*(?:str|string|String|char|Optional\[[\w .|]+\])[ \t]*)?(?:=(?!=)|:(?!=))[ \t]*/g;
+  for (const match of text.matchAll(assignments)) {
+    inspectCredential(match[1], match.index + match[0].length, match.index, 'assignment');
+    if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
+  const comparisons = /["']?([A-Za-z_$][A-Za-z0-9_$.-]{0,99})["']?(?:[ \t]*\])?[ \t]*(?:===|!==|==|!=)[ \t]*/g;
+  for (const match of text.matchAll(comparisons)) {
+    inspectCredential(match[1], match.index + match[0].length, match.index, 'comparison');
+    if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
+  const equalsCalls = /\b([A-Za-z_$][A-Za-z0-9_$.-]{0,99})\.(?:equals|equalsIgnoreCase)[ \t]*\([ \t]*/g;
+  for (const match of text.matchAll(equalsCalls)) {
+    inspectCredential(match[1], match.index + match[0].length, match.index, 'comparison');
+    if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
+  const reverseComparisons = /(["'])([^"'\\\r\n]{1,4096})\1[ \t]*(?:===|!==|==|!=)[ \t]*([A-Za-z_$][A-Za-z0-9_$.-]{0,99})/g;
+  for (const match of text.matchAll(reverseComparisons)) {
+    const category = scanCategory(match[3], '');
+    if (!category) continue;
+    const weak = category === 'Password' || category === 'Database credential';
+    if (match[2].length < (weak ? 1 : 12)) continue;
+    collect(match.index + 1, match.index + 1 + match[2].length, match[2], 'credential-comparison',
+      `Hardcoded ${category.toLowerCase()}`, category, weak ? 'High' : 'Medium', 30,
+      'A literal value is compared with a credential-like identifier. This is a contextual rule, not model inference.',
+      { allowWeakPassword: weak, contextKind: 'Literal comparison' });
     if (candidates.length >= cap * 4) { truncated = true; break; }
   }
 
@@ -193,6 +244,8 @@ export function scanSource(file, options = {}) {
       ruleId: candidate.ruleId, title: candidate.title, category: candidate.category, severity: candidate.severity,
       maskedValue: candidate.category === 'Private key' ? '[PRIVATE KEY REDACTED]' : '[REDACTED]',
       characterCount: candidate.value.length, evidence: candidate.evidence,
+      sourceContext: { kind: candidate.contextKind, fromLine: Math.max(1, location.line - 2),
+        toLine: Math.min(starts.length, scanLocation(starts, candidate.end - 1).line + 2) },
       recommendation: SCAN_RECOMMENDATIONS[candidate.category], detectionMethod: 'Rule match',
       modelProbability: null, probabilityReason: 'Original 14-feature extractor is unavailable; the Random Forest was not applied to source code.' };
   });
@@ -232,6 +285,7 @@ export function maskedScanReport(result) {
     findings: result.findings.map(f => ({ fileName: f.fileName, line: f.line, endLine: f.endLine, column: f.column,
       category: f.category, severity: f.severity, ruleId: f.ruleId, maskedValue: f.maskedValue,
       detectionMethod: f.detectionMethod, modelProbability: null, probabilityReason: f.probabilityReason,
+      sourceContext: f.sourceContext,
       evidence: f.evidence, recommendation: f.recommendation })), limitations: result.limitations };
 }
 

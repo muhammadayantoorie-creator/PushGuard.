@@ -50,6 +50,18 @@ export async function exerciseScanner({ page, context, artifacts }) {
   assert.equal(await page.locator('#stat-findings').innerText(), '0');
   assert.match(await page.locator('.no-findings').innerText(), /not proof/);
 
+  // Regressions for the previously suppressed/missed hardcoded-password cases.
+  await page.locator('#source-code').fill('password = "password"\ncfg["password"] = "PgBrowserMapping82!"\nif password == "PgBrowserCompare82!": pass\npassword_label = "Enter your password"');
+  await scan();
+  assert.equal(await page.locator('#stat-findings').innerText(), '3');
+  assert.equal((await page.locator('#scan-results-panel').innerText()).includes('PgBrowserCompare82!'), false);
+  const regressionDownload = page.waitForEvent('download');
+  await page.locator('#report-json').click();
+  await (await regressionDownload).saveAs(join(artifacts, 'password-regression-report.json'));
+  const regressionReport = JSON.parse(await readFile(join(artifacts, 'password-regression-report.json'), 'utf8'));
+  assert.equal(regressionReport.findings.every(f => f.modelProbability === null), true);
+  assert.equal(regressionReport.findings.some(f => f.sourceContext.kind === 'Literal comparison'), true);
+
   await page.getByRole('tab', { name: 'Upload files' }).click();
   await page.locator('#source-files').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not source') });
   assert.match(await page.locator('#scan-error').innerText(), /unsupported/);
@@ -101,6 +113,9 @@ export async function exerciseScanner({ page, context, artifacts }) {
   assert.equal((await page.locator('#scan-results-list').innerText()).includes(sourceSecret), false);
 
   await page.getByRole('tab', { name: 'Synthetic demos' }).click();
+  await page.locator('#demo-select').selectOption('password-regression-demo');
+  await scan();
+  assert.equal(await page.locator('#stat-findings').innerText(), '3');
   await page.locator('#demo-select').selectOption('config-demo');
   await scan();
   assert.equal(await page.locator('#stat-files').innerText(), '2');

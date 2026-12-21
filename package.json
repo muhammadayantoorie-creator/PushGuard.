@@ -9,6 +9,8 @@
     "check:bundle": "node scripts/build_static.mjs --check",
     "test": "node --test tests/predictor.test.mjs tests/scanner.test.mjs",
     "evaluate:scanner": "node scripts/evaluate_scanner.mjs",
+    "evaluate:pipeline": "node scripts/evaluate_source_pipeline.mjs",
+    "audit:training": "node scripts/audit_training.mjs",
     "test:browser": "node scripts/test_browser.mjs"
   },
   "devDependencies": {

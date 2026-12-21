@@ -143,7 +143,9 @@ export function mountScanner({ workerSource, demos }) {
       const probability = element('p', 'unavailable-probability', 'Model probability: unavailable — original extractor missing.');
       probability.title = finding.probabilityReason;
       const details = document.createElement('details');
-      details.append(element('summary', '', 'Evidence & recommendation'), element('p', '', finding.evidence), element('p', 'recommendation', finding.recommendation));
+      details.append(element('summary', '', 'Evidence & recommendation'), element('p', '', finding.evidence),
+        element('p', '', `Context: ${finding.sourceContext.kind} · source lines ${finding.sourceContext.fromLine}–${finding.sourceContext.toLine}. Source text is not included in reports.`),
+        element('p', 'recommendation', finding.recommendation));
       card.append(top, location, masked, probability, details);
       sc('scan-results-list').append(card);
     });

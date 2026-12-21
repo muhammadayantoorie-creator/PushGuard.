@@ -25,4 +25,10 @@ export const SOURCE_DEMOS = [
     '# No supported credential rule matches this synthetic fixture.\n'
     + 'import os\n\nAPI_KEY = os.getenv("SERVICE_API_KEY")\npassword = os.environ["DATABASE_PASSWORD"]\n'
     + 'PUBLIC_URL = "https://example.invalid"\n' }] },
+  { id: 'password-regression-demo', label: 'Python · hardcoded password regressions', files: [{ name: 'password_cases.py', language: 'Python', content:
+    '# Fabricated regression cases only; do not deploy these defaults.\n'
+    + 'config = {}\npassword = "password"\n'
+    + 'config["password"] = "PgDemoMapping82!"\n'
+    + 'if password == "PgDemoCompare82!":\n    print("synthetic example")\n'
+    + 'password_label = "Enter your password"\n' }] },
 ];

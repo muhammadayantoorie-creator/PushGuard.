@@ -35,6 +35,8 @@ jobs:
       - run: node --test tests/predictor.test.mjs
       - run: node --test tests/scanner.test.mjs
       - run: node scripts/evaluate_scanner.mjs --check
+      - run: node scripts/audit_training.mjs --check
+      - run: node scripts/evaluate_source_pipeline.mjs --check
       - run: python -m unittest discover -s tests -v
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
