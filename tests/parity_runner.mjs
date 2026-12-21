@@ -7,6 +7,7 @@ const bundle = readFileSync(new URL('../static/pushguard.js', import.meta.url), 
 assert.equal(bundle.includes('\nmountApp('), true);
 let predict, model;
 runInNewContext(bundle.replace('\nmountApp(', '\nglobalThis.__capture(predict, validateModel,'), {
+  TextEncoder,
   __capture(engine, validateModel, embeddedModel) {
     predict = engine;
     model = validateModel(embeddedModel);

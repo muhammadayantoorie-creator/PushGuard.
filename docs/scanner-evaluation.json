@@ -1,0 +1,242 @@
+{
+  "scope": "Synthetic, hand-authored source-scanner regression fixtures only",
+  "notARealWorldBenchmark": true,
+  "modelAppliedToSource": false,
+  "cases": 32,
+  "truePositives": 22,
+  "falsePositives": 0,
+  "falseNegatives": 0,
+  "precision": 1,
+  "recall": 1,
+  "limitations": [
+    "Fixtures were authored with the detection rules and do not constitute an independent holdout.",
+    "No real-world accuracy, credential validity or repository-wide recall is inferred.",
+    "Obfuscation, concatenation, unsupported formats and parser edge cases are not exhaustively covered."
+  ],
+  "results": [
+    {
+      "id": "python-password",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "python-key",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "python-benign",
+      "fileName": "config.py",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "js-password",
+      "fileName": "app.js",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "js-bearer",
+      "fileName": "app.js",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "js-benign",
+      "fileName": "app.js",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "ts-key",
+      "fileName": "app.ts",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "ts-token",
+      "fileName": "app.ts",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "ts-benign",
+      "fileName": "app.ts",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "java-password",
+      "fileName": "Config.java",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "java-key",
+      "fileName": "Config.java",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "java-benign",
+      "fileName": "Config.java",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "cpp-password",
+      "fileName": "config.cpp",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "cpp-key",
+      "fileName": "config.hpp",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "cpp-benign",
+      "fileName": "config.cpp",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "json-password",
+      "fileName": "config.json",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "json-key",
+      "fileName": "config.json",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "json-benign",
+      "fileName": "config.json",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "yaml-password",
+      "fileName": "config.yaml",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "yaml-key",
+      "fileName": "config.yml",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "yaml-benign",
+      "fileName": "config.yml",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "env-password",
+      "fileName": ".env.local",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "env-key",
+      "fileName": "service.env",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "env-benign",
+      "fileName": ".env",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "database-uri",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "pem-block",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "provider-token",
+      "fileName": "app.js",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "crlf",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "short-password",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "dynamic-template",
+      "fileName": "app.js",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "public-url",
+      "fileName": "config.json",
+      "truePositives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "id": "comment-secret",
+      "fileName": "config.py",
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    }
+  ]
+}

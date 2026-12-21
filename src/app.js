@@ -1,6 +1,7 @@
 import { FEATURES, parseFeatures, predict, validateModel } from '../static/predictor.js';
+import { mountScanner } from './scanner-ui.js';
 
-export function mountApp(modelData, exampleData) {
+export function mountApp(modelData, exampleData, scannerConfig) {
 
 const $ = id => document.getElementById(id);
 const form = $('feature-form');
@@ -153,4 +154,5 @@ $('download').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 loadModel();
+mountScanner(scannerConfig);
 }

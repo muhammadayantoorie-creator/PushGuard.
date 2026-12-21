@@ -9,19 +9,27 @@ fullWidth: true
 short_description: AI-powered credential detection using machine learning
 ---
 
-# PushGuard · Static edition
+# PushGuard | Local source scanner and model lab
 
-A responsive credential candidate classifier that runs **entirely in your browser** using the original **200-tree Random Forest**. The deployed app needs no Python server, GPU, paid inference service, API key, external API, CDN, or build step on Hugging Face. It uses plain HTML, CSS and JavaScript with embedded model data.
+A responsive browser security workspace for authorized code. Paste code, select files, or try synthetic demos; review masked findings, source locations, rule evidence and remediation recommendations; download masked JSON/CSV reports. Scanning uses a local worker and makes no network requests. The existing 200-tree Random Forest and all 14 manual numerical inputs are preserved in **Model lab**.
 
-The original Python app, notebook, dependencies and `pushguard_model.pkl` are preserved. The model was **not retrained or replaced**. The canonical tree export remains in `model/forest.json`. Its complete data, the prediction engine and both examples are packaged into **one classic browser script**, `static/pushguard.js`. There are no runtime module imports or separate model/example JSON requests. Feature inputs are never sent to an inference server or saved by this app.
+**The original feature extractor is not available.** Source discovery uses documented rules, not guessed Random Forest inputs. Source findings show **model probability unavailable** and reports use `modelProbability: null`. Genuine model probabilities remain available for precomputed numerical inputs. The original model was not retrained or replaced. See [extractor recovery evidence and validated replacement strategy](docs/FEATURE_EXTRACTION_AND_VALIDATION.md).
 
-## Use the classifier
+## Use the scanner
 
-1. Wait for **Original model loaded**.
-2. Choose **Benign candidate** or **Credential candidate**, or enter all 14 precomputed numeric features.
-3. Select **Classify candidate**. The result includes both class probabilities and the number of trees evaluated. Optionally download the result as JSON.
+1. Open **Source scanner** and choose **Paste code**, **Upload files**, or **Synthetic demos**.
+2. Paste authorized source text or select UTF-8 files. Supported families: Python, JavaScript, TypeScript, Java, C++, JSON, YAML and ENV. Common headers, JSX/TSX, `.env.local`/`.env.production` and PEM/key text files are accepted.
+3. Select **Scan code**. Review masked occurrences, file names, one-based line/column locations, rule severity and recommendations. Filter by file, category or severity.
+4. Download **JSON report** or **CSV report**. Neither includes source contents or raw credential values. CSV file names receive formula-injection protection. File names remain report metadata.
+5. Use **Cancel scan** to stop a worker or **Clear all** to clear the interface. Input edits invalidate stale results and disable report download until the next completed scan.
 
-The UI accepts numeric features, not source code or credentials. It does not scan repositories, intercept pushes, or verify secrets. Model probabilities are not calibrated certainty. The original feature extractor was not supplied; no replacement formulas have been invented.
+Rules recognize common API-key/provider formats, hardcoded password/token assignments, literal authorization values, database connection credentials and private-key PEM markers. They do not authenticate credentials or execute code. All displayed findings are potential exposures. **No matches is not proof of safety.** Static severity is not a probability. See the exact [rule contract and limitations](docs/SCANNER_RULES.md).
+
+Limits: **20 files**, **1 MiB per file**, **5 MiB combined**, **500 reported findings per file**, **1,000 per scan**. Binary/NUL and invalid UTF-8 uploads are rejected. Truncated results are explicitly labelled. Source analysis is lexical, not a complete AST/parser or general vulnerability analyzer. It can miss obfuscated, encoded, concatenated and unsupported forms and can flag synthetic or inactive credentials.
+
+## Preserved Random Forest lab
+
+Choose **Model lab** or **Random Forest lab** in navigation. It loads the original 200 estimators, accepts all 14 ordered features, and preserves both original numerical examples, prediction probabilities, validation, reset and result download.
 
 | # | Feature | # | Feature |
 | --- | --- | --- | --- |
@@ -33,102 +41,79 @@ The UI accepts numeric features, not source code or credentials. It does not sca
 | 6 | `lower` | 13 | `quoted` |
 | 7 | `hex_fraction` | 14 | `assignment` |
 
-No feature-specific ranges or normalization rules are assumed. Validation requires 14 finite numbers representable as float32, matching the original tree estimator's input representation.
+The exact formulas, hint vocabularies and source-context rules cannot be recovered from names and numeric rows alone. The available notebook contains precomputed rows and classifier comparison cells, not the original extractor or model serialization cell. Source scanning never feeds invented vectors into this model. A separate model may be proposed and validated only after approval; the legacy artifact remains unchanged.
 
-## Free static deployment on Hugging Face
+## Local preview
 
-Create a **Static HTML** Space using the standard free static hosting option. Choose Static rather than Gradio or Docker; do not provision GPU, upgraded CPU, persistent storage or paid services. The root metadata uses `sdk: static` and `app_file: index.html`, as specified in the [Static HTML Space guide](https://huggingface.co/docs/hub/spaces-sdks-static) and [configuration reference](https://huggingface.co/docs/hub/spaces-config-reference).
+From the project directory:
 
-Upload these files while preserving their paths:
+```powershell
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Open **http://127.0.0.1:8000**. No Python packages, Node server, API key or external inference endpoint are needed to use the static page. Once assets have loaded, scanning and report generation work offline in a browser with JavaScript workers enabled.
+
+The page loads one deferred classic script, `static/pushguard.js`, containing the scanner, worker source, demos, model lab and all 200 trees. It performs no runtime imports or model JSON requests. This preserves the previous private-Space startup fix. If the browser still requests `predictor.js`, `predictor.mjs` or the old `app.js`, an older deployment or cached HTML is active.
+
+## Privacy and reports
+
+The application does not use browser storage, analytics, a backend, provider APIs or external services. A Blob worker processes source locally and returns only masked findings and metadata. The CSP blocks connections with `connect-src 'none'` and permits local Blob workers. Source is never evaluated as JavaScript or rendered as HTML. Input values and uploaded file handles remain local; explicit report downloads contain no raw source or credential values.
+
+Your browser and hosting provider still load the initial static assets. Private Space access requires an authorized browser session; no access token is embedded in the app. Clear removes interface state and terminates workers; JavaScript cannot promise physical memory erasure. Files and report names may themselves be sensitive metadata.
+
+## Free Hugging Face Static Space
+
+The root metadata remains `sdk: static`, `app_file: index.html`. Serve these committed files:
 
 ```text
 README.md
 index.html
 static/pushguard.js
 static/styles.css
+static/scanner.css
 static/shield.svg
 ```
 
-No `requirements.txt`, Python process, Node build or external inference endpoint is used by the deployed static app. Python files, the pickle, source JavaScript and canonical JSON remain in GitHub for preservation and verification; they are excluded from the Space sync allowlist. The generated browser bundle already contains every original tree parameter and both examples. It is committed, so Hugging Face only needs to serve static files.
+No server inference, Space build, paid API, GPU or compute upgrade is required. The canonical `model/forest.json`, original `pushguard_model.pkl`, Python app/notebook and development sources remain in GitHub; their data are packaged into the browser bundle as needed. Use a Static HTML Space, as described in the [official guide](https://huggingface.co/docs/hub/spaces-sdks-static).
 
-### GitHub Actions
+The existing GitHub Actions automatic workflow is preserved. It tests on pull requests, pushes to `main` and manual dispatch, then optionally syncs after all checks pass. It now includes source-rule tests, reproducible source evaluation and the scanner CSS allowlist entry. Configure Actions variable `HF_SPACE_ID` and secret `HF_TOKEN` for sync. The token belongs only in deployment secrets, never browser code or ordinary repository variables. The action's creation settings do not change an existing Space's visibility. Sync still preserves target-only files.
 
-Set repository Actions variable **`HF_SPACE_ID`** to the intended Static Space (`username/space-name`) and repository Actions secret **`HF_TOKEN`** to a fine-grained write token scoped to that Space. Never put tokens in code or ordinary repository variables. Tokens are used only by the deployment workflow, never in the static application. See [Hugging Face's official sync documentation](https://huggingface.co/docs/hub/repositories-github-actions).
+## Development and verification
 
-The workflow verifies the original export and deterministic browser bundle, runs JavaScript tests, compares the exact shipped bundle against Python and checks the preserved Gradio app, then tests the actual static page in Chromium. Deployment requires these checks to pass. Pull requests test only; pushes to `main` and manual dispatch can deploy when the Space variable is configured.
-
-Sync specifies `space_sdk: static`, public creation (`private: false`), no deletion of target-only files, and an explicit static-asset allowlist. The action's SDK/visibility creation flags apply to **new** Spaces; for an existing target, verify its SDK and visibility in Hugging Face settings. Prefer a new Static Space when migrating an existing Gradio deployment. Actual Space creation, existing account configuration and remote deployment are not established by local tests.
-
-## Preview locally
-
-From the project root, serve the static assets using any HTTP server, for example:
+Use Node 24 and the existing Python 3.11 environment with scikit-learn 1.6.1:
 
 ```powershell
-python -m http.server 8000 --bind 127.0.0.1
-```
-
-Open `http://127.0.0.1:8000`. Serving over HTTP matches the Static Space environment and browser security policies. No package installation is needed to use the static page.
-
-### If the deployed page shows empty feature sections
-
-The HTML must load `static/pushguard.js` successfully. This is a classic deferred script containing the engine, all trees and examples; there is no imported predictor to authenticate separately. The browser test server enables `X-Content-Type-Options: nosniff` and verifies startup even when predictor and JSON endpoints return 401.
-
-After deployment completes, hard-refresh the Space with **Ctrl+Shift+R**. If the 14 inputs remain missing, inspect the browser Console and Network tabs for the failed script request and its response type. Do not paste credentials or access tokens when sharing diagnostics.
-
-A **401 Unauthorized** response is an authentication failure, not a MIME error. Private Space hosting still depends on your signed-in browser session. The app does not embed tokens or change visibility. Bundling removes the secondary module and JSON requests that were failing; it does not grant access to an unauthenticated visitor. The regression test first reproduces a failing predictor import, then verifies that the bundled app works while that endpoint and the separate JSON endpoints remain unavailable.
-
-If the console still requests `predictor.mjs`, `predictor.js` or `app.js`, the older deployment or cached HTML is active. Current HTML loads only `static/pushguard.js`. Wait for successful GitHub Actions synchronization before refreshing. If the private host blocks even this entry script because its cookies are unavailable, open the Space app directly in a new tab and sign in. The app never asks for an access token.
-
-## Export and verify the preserved model
-
-Use the existing Python 3.11 `.venv`, or create one with the pinned original requirements. Node 24 is used for verification only.
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe scripts/export_model.py --check
+npm test
+npm run evaluate:scanner
 npm run check:bundle
-node --test tests/predictor.test.mjs
+.\.venv\Scripts\python.exe scripts/export_model.py --check
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-To regenerate only the JSON from the unchanged trusted artifact, run `scripts/export_model.py` without `--check`. The exporter never calls `fit`, never writes the pickle, and requires scikit-learn 1.6.1. It retains all **66,188 nodes**, including all **32,994 split nodes**, across all 200 estimators, with full-precision thresholds and node probabilities. It records the source artifact's SHA-256. After changing JavaScript source or regenerating the export, run **`npm run build`** and commit the updated `static/pushguard.js`. The builder uses only Node built-ins and does not require `npm install`; `npm run check:bundle` rejects stale generated files.
-
-JavaScript uses `Math.fround` to match sklearn's float32 input conversion, `<=` for left branches, the original leaf probabilities, an average across 200 trees, and first-class selection on an exact probability tie. No rounding is applied during inference. Displayed percentages are rounded for readability; downloaded probabilities retain JavaScript double precision.
-
-The parity suite checks **71,968 vectors**: two examples, all 3,930 embedded dataset rows, 2,048 deterministic random vectors and 65,988 boundary probes (both sides of every original split). It also compares **786,400 individual tree leaf selections** on the examples and embedded dataset. These are conversion-correctness tests, not new accuracy or generalization measurements.
-
-For browser UI checks:
-
-```powershell
 npm ci --ignore-scripts
-# Windows tests use installed Google Chrome. On Linux/CI install Chromium:
+# Windows browser checks use installed Google Chrome; Linux/CI uses Chromium:
 npx playwright install chromium
 npm run test:browser
 ```
 
-Tests cover desktop/mobile layouts, expected example outputs, required inputs, numeric overflow, stale-result clearing, reset, keyboard access, JSON download, corrupt bundled-model rejection/reload, absence of external network requests, and startup while secondary assets return 401. Screenshots go to ignored `artifacts/`. Tests do not execute notebook training cells.
+The browser dependency is development-only. The page has no package dependencies. After changing source JavaScript or canonical model data, run **`npm run build`** and review the regenerated `static/pushguard.js`. The dependency-free builder never trains or writes model weights. CI verifies the generated file and evaluation results before deployment.
 
-## Project layout
+The model parity suite compares the exact committed bundle against Python on **71,968 vectors**, including both examples, all 3,930 embedded numeric rows, 2,048 deterministic random vectors and 65,988 split-boundary probes. It also compares **786,400 tree leaf selections**. These are numerical conversion checks, not source-scanner accuracy.
 
-| File | Purpose |
+The separate source-scanner corpus has **32 hand-authored synthetic cases**. Current measured counts are **22 expected findings, 0 false positives, 0 false negatives on those fixtures**. The fixtures were authored with the rules and are not an independent or real-world benchmark. No repository-wide accuracy or recall is claimed. See [machine-readable evaluation](docs/scanner-evaluation.json) and [implementation/test review](SCANNER_REVIEW.md).
+
+## Architecture
+
+| File | Responsibility |
 | --- | --- |
-| `index.html`, `static/styles.css`, `static/pushguard.js` | Deployed page, styles and generated self-contained browser runtime. |
-| `src/app.js` | Maintainable source for form and result handling, packaged into the runtime. |
-| `static/predictor.js` | Canonical inference engine source, independent of DOM and dependencies. Not imported at runtime. |
-| `model/forest.json` | Complete export of the original 200 fitted trees. |
-| `scripts/export_model.py` | Deterministic export and source-JSON consistency check. |
-| `scripts/build_static.mjs` | Dependency-free deterministic packager and stale-bundle check. |
-| `tests/test_static.py`, `tests/parity_runner.mjs`, `tests/predictor.test.mjs` | Python/JS probabilities, classes, leaves, boundaries, validation and tie behavior. |
-| `scripts/test_browser.mjs` | Actual Chromium UI checks, same-origin-only network and screenshots. |
-| `app.py`, `features.py`, `requirements.txt`, `tests/test_app.py` | Preserved original Python/Gradio inference and tests. |
-| `pushguard_model.pkl`, `PushGuard_Colab.ipynb`, `examples.json` | Preserved model, notebook and two synthetic examples. |
-| `docs/GRADIO_README.md`, `PROJECT_REVIEW.md` | Archived Python deployment documentation and prior review. |
-| `STATIC_REVIEW.md` | Static conversion validation results and limitations. |
+| `src/scanner.js` | Pure discovery rules, source locations, limits, masking and report serialization. |
+| `src/scanner-ui.js` | Paste/upload/demo workflows, local worker lifecycle, cancellation, filters and report download. |
+| `src/scan-demos.js` | Fabricated, non-operational demo fixtures. |
+| `src/app.js`, `static/predictor.js` | Preserved numerical interface and exact forest inference engine. |
+| `scripts/build_static.mjs` | Deterministically embeds both interfaces, worker code, demos and original model into one runtime. |
+| `model/forest.json`, `pushguard_model.pkl` | Canonical 200-tree export and preserved original scikit-learn artifact. |
+| `tests/scanner.test.mjs`, `tests/fixtures/scanner-corpus.mjs` | Source-rule regression/privacy/limit checks and labelled source fixtures. |
+| `scripts/evaluate_scanner.mjs` | Separate, reproducible source-fixture evaluation. |
+| `scripts/test_browser.mjs`, `scripts/test_scanner_browser.mjs` | Actual desktop/mobile, offline, upload, masking, report, worker and private-host browser checks. |
+| `app.py`, `features.py`, `requirements.txt`, `tests/test_app.py` | Unchanged original Python inference and tests. |
+| `docs/FEATURE_EXTRACTION_AND_VALIDATION.md` | Recovery evidence, required integration validation and proposed separately versioned retraining strategy. |
 
-To run the preserved Python app: `.\.venv\Scripts\python.exe app.py`. Its Python 3.11 and scikit-learn 1.6.1 requirements are unchanged.
-
-## Data and preprocessing limitations
-
-The notebook reports 97.08% accuracy and 96.74% F1 on 753 held-out candidates out of 3,930 total, derived from labelled synthetic candidates in josh-hud/code-pii v3 according to its provenance note. These saved results were not regenerated and are not a guarantee of repository-scanning performance. Verify applicable dataset/model publishing rights.
-
-Candidate discovery code, raw strings/contexts, normalization formulas and hint dictionaries are missing. Obtain the original extractor and synthetic string/context-to-vector fixtures before adding raw input. The notebook also lacks a serialization cell establishing the pickle's precise export history. Never load unknown pickle artifacts; the static site loads only JSON, not Python pickle files.
+Original artifact SHA-256: `8fb3c953dbeb6f7c0b85848a88f27cc0c020bbcdbcf02bac8a27fa14522f652c`. Never load untrusted pickle artifacts. The browser loads only generated JavaScript data, not Python pickle files. The notebook's historical candidate-classifier scores are not source-scanning metrics and were not regenerated.

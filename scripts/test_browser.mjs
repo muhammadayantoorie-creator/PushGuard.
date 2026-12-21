@@ -7,11 +7,12 @@ import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { exerciseScanner } from './test_scanner_browser.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = join(root, 'artifacts');
 await mkdir(artifacts, { recursive: true });
-const files = new Set(['index.html', 'static/pushguard.js', 'static/styles.css', 'static/shield.svg']);
+const files = new Set(['index.html', 'static/pushguard.js', 'static/styles.css', 'static/scanner.css', 'static/shield.svg']);
 const blockedAssets = new Set(['static/predictor.js', 'static/predictor.mjs', 'model/forest.json', 'examples.json']);
 const assetRequests = [];
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
@@ -93,6 +94,7 @@ try {
   const classify = () => page.getByRole('button', { name: 'Classify candidate' }).click();
   await page.goto(origin);
   await loaded();
+  await page.locator('#view-manual').click();
   assert.equal(await page.locator('input[type=number]').count(), 14);
   assert.equal(await page.locator('input[type=number][required]').count(), 14);
   assert.equal(await page.getByRole('button', { name: 'Classify candidate' }).isEnabled(), true);
@@ -130,8 +132,9 @@ try {
   await page.reload();
   await loaded();
   await page.keyboard.press('Tab');
-  assert.equal(await page.getByRole('link', { name: 'Skip to classifier' }).evaluate(el => el === document.activeElement), true);
+  assert.equal(await page.getByRole('link', { name: 'Skip to workspace' }).evaluate(el => el === document.activeElement), true);
   await page.keyboard.press('Tab');
+  await page.locator('#view-manual').click();
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true,
@@ -155,11 +158,14 @@ try {
   }));
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#model-status').textContent === 'Model unavailable');
+  await page.locator('#view-manual').click();
   assert.equal(await page.getByRole('button', { name: 'Classify candidate' }).isDisabled(), true);
   await page.unroute('**/static/pushguard.js');
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await loaded();
   assert.equal(await page.locator('#input-error').isHidden(), true);
+
+  await exerciseScanner({ page, context, artifacts });
 
   assert.deepEqual(errors, [], 'Uncaught page errors');
   assert.deepEqual(consoleErrors, [], 'Unexpected browser console errors');
@@ -190,6 +196,7 @@ try {
   privatePage.on('console', message => { if (message.type() === 'error') privateConsoleErrors.push(message.text()); });
   await privatePage.goto(`${origin}/__test__/private`);
   await privatePage.waitForFunction(() => document.querySelector('#model-status').textContent === 'Original model loaded');
+  await privatePage.locator('#view-manual').click();
   assert.equal(await privatePage.locator('input[type=number]').count(), 14);
   for (const [example, label] of [['Benign candidate', 'Likely benign'], ['Credential candidate', 'Potential credential']]) {
     await privatePage.getByRole('button', { name: example, exact: true }).click();
@@ -199,6 +206,11 @@ try {
   for (const asset of ['static/pushguard.js']) {
     assert.equal(authenticatedAssets.has(asset), true, `Authenticated request missing: ${asset}`);
   }
+  await privatePage.locator('#view-scan').click();
+  await privatePage.locator('#source-code').fill('password="PgPrivateHostDemo47!"');
+  await privatePage.locator('#run-scan').click();
+  await privatePage.waitForFunction(() => document.querySelector('#scan-status').textContent.startsWith('Scan complete'));
+  assert.equal(await privatePage.locator('#stat-findings').innerText(), '1');
   for (const asset of blockedAssets) assert.equal(authenticatedAssets.has(asset), false);
   assert.deepEqual(privateErrors, []);
   assert.deepEqual(privateConsoleErrors, []);
@@ -209,7 +221,9 @@ try {
     + 'while predictor and JSON endpoints remained unavailable.');
 } catch (error) {
   if (page) await page.screenshot({ path: join(artifacts, 'browser-error.png'), fullPage: true });
-  throw error;
+  const where = String(error.stack).split('\n').find(line => line.trim().startsWith('at ') && line.includes('scripts')) || '';
+  // Avoid copying editor contents into CI logs when a driver action fails.
+  throw new Error(`${String(error.message).split('\n')[0]} ${where.trim()} (see artifacts/browser-error.png)`);
 } finally {
   if (browser) await browser.close();
   privateAssets.closeAllConnections();
