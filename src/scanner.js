@@ -1,7 +1,7 @@
 // Local credential discovery rules. These are NOT the missing RF feature extractor.
 export const SCAN_LIMITS = Object.freeze({ maxFileBytes: 1048576, maxTotalBytes: 5242880,
   maxFiles: 20, maxFindingsPerFile: 500, maxFindings: 1000 });
-export const SCANNER_VERSION = 'rules-1.1.0';
+export const SCANNER_VERSION = 'rules-1.2.0';
 const SCAN_ENCODER = new TextEncoder();
 const SCAN_EXTENSIONS = { py: 'Python', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript',
   cjs: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', java: 'Java', cpp: 'C++', cc: 'C++',
@@ -87,6 +87,73 @@ function scanStaticPassword(text, offset, language) {
       const start = offset + match[0].indexOf(match[1]);
       return { start, end: start + match[1].length, value: match[1] };
     }
+  }
+  return null;
+}
+
+const SCAN_FLOW_MAX_UNITS = 32768;
+const SCAN_FLOW_MAX_LINES = 256;
+const SCAN_FLOW_MAX_BINDINGS = 64;
+const SCAN_FLOW_MAX_COPIES = 8;
+const SCAN_FLOW_NAME = '[A-Za-z_][A-Za-z0-9_]{0,63}';
+const SCAN_FLOW_QUOTED = String.raw`(?:"[^"\\]{0,128}"|'[^'\\]{0,128}')`;
+const SCAN_FLOW_ATOM = `(?:${SCAN_FLOW_NAME}|${SCAN_FLOW_QUOTED})`;
+const SCAN_FLOW_ASSIGN = new RegExp(
+  `^(${SCAN_FLOW_NAME})[ \\t]*=[ \\t]*(${SCAN_FLOW_ATOM}(?:[ \\t]*\\+[ \\t]*${SCAN_FLOW_ATOM}){0,5})[ \\t]*(?:#.*)?$`
+);
+const SCAN_FLOW_SINK = new RegExp(
+  `^(?:login|authenticate)[ \\t]*\\([ \\t]*(?:username[ \\t]*=[ \\t]*)?(${SCAN_FLOW_ATOM})[ \\t]*,[ \\t]*`
+    + `(password[ \\t]*=[ \\t]*)?(${SCAN_FLOW_NAME})[ \\t]*,?[ \\t]*\\)[ \\t]*(?:#.*)?$`
+);
+const SCAN_FLOW_LITERAL_SEQUENCE = new RegExp(
+  `^${SCAN_FLOW_QUOTED}(?:[ \\t]*\\+[ \\t]*${SCAN_FLOW_QUOTED}){0,5}$`
+);
+const SCAN_FLOW_IDENTIFIER = new RegExp(`^${SCAN_FLOW_NAME}$`);
+
+// Deliberately interprets only a flat, contiguous Python module prefix. An
+// unrecognized statement is a barrier: it may affect names, scope, or control flow.
+function scanPythonAlias(text) {
+  const prefix = text.slice(0, SCAN_FLOW_MAX_UNITS);
+  const lines = prefix.split('\n');
+  if (prefix.length < text.length && !prefix.endsWith('\n')) lines.pop();
+  const bindings = new Map();
+  let offset = 0;
+  let started = false;
+  for (const line of lines.slice(0, SCAN_FLOW_MAX_LINES)) {
+    const lineOffset = offset;
+    offset += line.length + 1;
+    if (line.length > 1024) return null;
+    if (/^[ \t]*(?:#.*)?$/.test(line)) continue;
+    if (!started && /^import[ \t]+[A-Za-z_][\w.]*[ \t]*(?:#.*)?$/.test(line)
+        && !/^import[ \t]+(?:login|authenticate)\b/.test(line)) continue;
+    started = true;
+    const sink = SCAN_FLOW_SINK.exec(line);
+    if (sink) {
+      // A keyword username needs a keyword password in valid Python syntax.
+      if (/^[^(]*\([ \t]*username[ \t]*=/.test(line) && !sink[2]) return null;
+      return bindings.get(sink[3]) ?? null;
+    }
+    const assignment = SCAN_FLOW_ASSIGN.exec(line);
+    if (!assignment) return null;
+    const [, name, expression] = assignment;
+    if (name === 'login' || name === 'authenticate') return null;
+    if (SCAN_FLOW_IDENTIFIER.test(expression)) {
+      const origin = bindings.get(expression);
+      bindings.delete(name);
+      if (origin && origin.copies < SCAN_FLOW_MAX_COPIES) {
+        if (bindings.size >= SCAN_FLOW_MAX_BINDINGS) return null;
+        bindings.set(name, { ...origin, copies: origin.copies + 1 });
+      }
+      continue;
+    }
+    if (!SCAN_FLOW_LITERAL_SEQUENCE.test(expression)) return null;
+    bindings.delete(name);
+    const literal = [...expression.matchAll(new RegExp(SCAN_FLOW_QUOTED, 'g'))]
+      .map(match => match[0].slice(1, -1)).join('');
+    if (scanPlaceholder(literal, true)) continue;
+    if (bindings.size >= SCAN_FLOW_MAX_BINDINGS) return null;
+    const start = lineOffset + line.indexOf(expression, line.indexOf('=') + 1) + 1;
+    bindings.set(name, { start, end: start + expression.length - 2, copies: 0 });
   }
   return null;
 }
@@ -303,6 +370,14 @@ export function scanSource(file, options = {}) {
       'A literal value is compared with a credential-like identifier. This is a contextual rule, not model inference.',
       { allowWeakPassword: weak, contextKind: 'Literal comparison' });
     if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
+
+  if (language === 'Python') {
+    const origin = scanPythonAlias(text);
+    if (origin) collect(origin.start, origin.end, text.slice(origin.start, origin.end),
+      'python-password-alias', 'Hardcoded password flows to an authentication-like call', 'Password',
+      'Medium', 25, 'A bounded Python trace connects a literal to the password argument of a login-like call.',
+      { allowWeakPassword: true, contextKind: 'Python literal alias' });
   }
 
   // Prefer the most specific rule at an overlapping occurrence, not duplicate alerts.

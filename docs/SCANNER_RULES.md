@@ -1,6 +1,6 @@
 # Browser source-scanner contract
 
-The engine is `rules-1.1.0`. It is a credential-discovery tool, not a general vulnerability analyzer, compiler, credential validator or implementation of the original Random Forest feature formulas.
+The engine is `rules-1.2.0`. It identifies potential credential exposures. The scoped Python alias heuristic and its safety bounds are described in the [release preparation report](RELEASE_PREPARATION.md).
 
 ## Supported inputs
 

@@ -6,7 +6,7 @@ import { basename, isAbsolute, join, matchesGlob, relative, resolve, sep } from 
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { performance } from 'node:perf_hooks';
-import { SCAN_LIMITS, maskedScanReport, scanReportCSV, supportedSourceFile } from '../src/scanner.js';
+import { SCANNER_VERSION, SCAN_LIMITS, maskedScanReport, scanReportCSV, supportedSourceFile } from '../src/scanner.js';
 import { scanReportHTML, scanReportSARIF } from '../src/scan-reports.js';
 import { loadLocalScanner } from './lib/local-engine.mjs';
 
@@ -195,7 +195,7 @@ async function main() {
   }
   const scan = await loadLocalScanner();
   const start = performance.now();
-  const all = { engine: 'rules-1.1.0', modelAppliedToSource: false, files: [], findings: [], severityCounts: {},
+  const all = { engine: SCANNER_VERSION, modelAppliedToSource: false, files: [], findings: [], severityCounts: {},
     totalBytes: 0, totalLines: 0, sourcePreprocessing: null, truncated: false,
     limitations: ['Potential exposures only. Findings do not establish that a credential is live.'] };
   let batch = [], batchBytes = 0;

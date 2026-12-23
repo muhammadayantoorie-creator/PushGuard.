@@ -8,6 +8,7 @@ import test from 'node:test';
 import { scanSource, scanSources, supportedSourceFile } from '../src/scanner.js';
 import { scanReportHTML, scanReportSARIF } from '../src/scan-reports.js';
 import { SOURCE_REVIEW_DRAFT } from './fixtures/source-review-draft.mjs';
+import { auditReviewCorpus, blindReviewPacket, verifyReviewSubmission } from '../scripts/lib/source-review.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/pushguard.mjs', import.meta.url));
 const synthetic = 'UnissuedFixture!7296';
@@ -64,6 +65,17 @@ test('review draft labels are valid UTF-16 spans and derived template families a
       assert.deepEqual([item.line, item.column], [before.length, before.at(-1).length + 1]);
     }
   }
+});
+
+test('blind review packet hides labels and rejects absent or incomplete attestations', () => {
+  const audit = auditReviewCorpus(), packet = blindReviewPacket();
+  assert.equal(audit.files, 112);
+  assert.equal(audit.families, 28);
+  assert.equal(packet.cases.length, audit.files);
+  assert.ok(packet.cases.every(item => Object.keys(item).sort().join(',') === 'extension,id,source'));
+  assert.throws(() => verifyReviewSubmission({ corpusSha256: packet.corpusSha256, cases: [] }));
+  assert.throws(() => verifyReviewSubmission({ corpusSha256: packet.corpusSha256,
+    reviewer: 'Synthetic test assertion', independentOfAuthor: true, cases: [] }));
 });
 
 test('pre-commit reads the Git index, applies an expiring exception and keeps the masked finding', () => {

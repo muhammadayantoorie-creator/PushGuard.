@@ -7,12 +7,14 @@ import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { SOURCE_REVIEW_DRAFT } from '../tests/fixtures/source-review-draft.mjs';
+import { evaluationReview } from './lib/source-review.mjs';
 
 const corpus = SOURCE_REVIEW_DRAFT.filter(file => file.split === 'challenge');
 const names = new Map(corpus.map(file => [file.name, file.id]));
 const root = fileURLToPath(new URL('../', import.meta.url));
 const corpusDigest = createHash('sha256').update(JSON.stringify(corpus)).digest('hex');
 const expected = new Set(corpus.flatMap(file => file.expected.map(item => `${file.id}:${item.line}`)));
+const independentReview = await evaluationReview();
 const temporary = await mkdtemp(join(tmpdir(), 'pushguard-bench-'));
 const source = join(temporary, 'corpus');
 const gitleaksReport = join(temporary, 'gitleaks.json');
@@ -81,7 +83,8 @@ try {
       results.push({ tool: tool.name, status: 'scan-or-output-validation-failed' });
     }
   }
-  console.log(JSON.stringify({ corpusDigest, scope: 'Unreviewed synthetic challenge only', files: corpus.length,
+  console.log(JSON.stringify({ corpusDigest, scope: independentReview ? 'Synthetic challenge with submitted reviewer attestation.'
+    : 'Unreviewed synthetic challenge only', independentReview, files: corpus.length,
     unit: 'Unique anonymized file and one-based start line, categories ignored',
     timing: 'Single local wall-clock run per available tool, including process startup',
     results }, null, 2));

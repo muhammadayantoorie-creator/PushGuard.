@@ -6,8 +6,10 @@ import { loadV2Contract } from './lib/source-v2-contract.mjs';
 import { scanSource } from '../src/scanner.js';
 import { extractV2Candidates, predictV2Vector, validateV2Model } from '../src/source-v2.js';
 import { scanWithSourceV2 } from '../src/source-v2-hybrid.js';
+import { evaluationReview } from './lib/source-review.mjs';
 
 const contract = await loadV2Contract();
+const independentReview = await evaluationReview();
 const model = JSON.parse(await readFile(new URL('../model/source-v2.json', import.meta.url), 'utf8'));
 validateV2Model(model, contract.spec, contract.extractorSha256);
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -88,7 +90,8 @@ const summarize = (corpus, thresholdsUsed) => ({
   ai: compact(chooseMode(corpus, 'ai', thresholdsUsed.ai)),
   hybrid: compact(chooseMode(corpus, 'hybrid', thresholdsUsed.hybrid)),
 });
-console.log(JSON.stringify({ scope: 'Synthetic draft. No independent review or evidence of real-world accuracy.',
+console.log(JSON.stringify({ scope: independentReview ? 'Synthetic corpus with submitted reviewer attestation.'
+  : 'Synthetic draft. No independent review or evidence of real-world accuracy.', independentReview,
   corpusDigest: hash(JSON.stringify(SOURCE_REVIEW_DRAFT)),
   occurrenceMetric: 'Category-neutral, exact UTF-16 starting line/column and raw span length; one-to-one matches.',
   validationThresholdSweep: thresholds, validationSelectedThresholds: selected,

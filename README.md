@@ -9,13 +9,17 @@ fullWidth: true
 short_description: AI-powered credential detection using machine learning
 ---
 
-# PushGuard | Local source scanner and model lab
+# PushGuard v1.0 · Prototype
 
-A responsive browser security workspace for authorized code. Paste code, select files or a folder, or try a synthetic demo. Review masked findings and download JSON, CSV, HTML or SARIF reports. Scanning uses a local worker and makes no network requests. The original 200-tree Random Forest and its 14 inputs remain available in **Model lab**.
+PushGuard scans authorized source code for potential credential exposures. Paste code, select files or a folder, or try a synthetic demo. Scanning runs in a local browser worker. Findings and downloads mask credential values and attach source locations and remediation guidance.
 
-For local repository and ZIP scanning, Git hooks, and the VS Code package, see the [platform guide](docs/PLATFORM_GUIDE.md). Review the [security and privacy notes](docs/SECURITY_AND_PRIVACY.md) and [platform verification report](docs/PLATFORM_VERIFICATION.md) before deploying.
+- **Browser:** Open the static app and select **Source scanner**. Review findings or download JSON, CSV, HTML, or SARIF.
+- **Local repository:** Run `node scripts/pushguard.mjs PATH`. The CLI also scans staged Git blobs and supports pre-commit protection.
+- **VS Code:** Use **PushGuard: Scan Current File** or **PushGuard: Scan Workspace** after installing the local VSIX. [Installation and platform guide](docs/PLATFORM_GUIDE.md)
 
-The [final source evaluation](docs/FINAL_SOURCE_EVALUATION.md) records the historical error investigation, raw probability calibration checks, and same-corpus comparator results.
+PushGuard v1.0 adds a bounded Python alias rule for literal passwords passed to login-like calls. The [release preparation report](docs/RELEASE_PREPARATION.md) covers tests, benchmark provenance, independent-review status, and deployment. The 112-file synthetic corpus still awaits independent review. Prior comparator results measure behavior on fabricated examples only. See the [security and privacy notes](docs/SECURITY_AND_PRIVACY.md) for operating limits.
+
+[Open the Hugging Face Space](https://huggingface.co/spaces/muhammadayantoorie/pushguard-static) with an authorized account. For the local desktop extension, see [VS Code installation](integrations/vscode/README.md).
 
 **The source-v2 prototype is active.** The scanner keeps rule matches and runs a separate 16-feature Random Forest locally. Compatible findings show uncalibrated probabilities, and rule findings without a compatible span report an unavailable probability. Model-only findings are labeled separately. The original 14-feature Random Forest is available in the manual lab.
 
@@ -24,10 +28,10 @@ The [final source evaluation](docs/FINAL_SOURCE_EVALUATION.md) records the histo
 1. Open **Source scanner** and choose **Paste code**, **Upload files**, or **Synthetic demos**.
 2. Paste authorized source text or select UTF-8 files. Supported families: Python, JavaScript, TypeScript, Java, C++, JSON, YAML and ENV. Common headers, JSX/TSX, `.env.local`/`.env.production` and PEM/key text files are accepted.
 3. Select **Scan code**. Review masked occurrences, file names, one-based line/column locations, rule severity and recommendations. Filter by file, category or severity.
-4. Download **JSON report** or **CSV report**. Neither includes source contents or raw credential values. CSV file names receive formula-injection protection. File names remain report metadata.
+4. Download **JSON**, **CSV**, **HTML**, or **SARIF**. Reports omit source contents and raw detected values. Filenames remain metadata. CSV filenames receive formula-injection protection.
 5. Use **Cancel scan** to stop a worker or **Clear all** to clear the interface. Input edits invalidate stale results and disable report download until the next completed scan.
 
-Rules recognize common API-key/provider formats, hardcoded password/token assignments and comparisons, literal authorization values, database connection credentials and private-key PEM markers. Weak hardcoded passwords, numeric literals and bracket assignments are included; UI-label metadata is excluded. They do not authenticate credentials or execute code. All displayed findings are potential exposures. **No matches is not proof of safety.** Static severity is not a probability. See the exact [rule contract and limitations](docs/SCANNER_RULES.md).
+Rules recognize common credential formats, password assignments and comparisons, literal authorization values, database connection credentials, private-key markers, and a narrow set of Python alias flows. Scan output reports potential exposures and never verifies credentials against a provider. Static rule severity describes the type of finding. The forest's separate score is uncalibrated. See the [rule contract and limitations](docs/SCANNER_RULES.md).
 
 Limits: **20 files**, **1 MiB per file**, **5 MiB combined**, **500 reported findings per file**, **1,000 per scan**. Binary/NUL and invalid UTF-8 uploads are rejected. Truncated results are explicitly labelled. Source analysis is lexical, not a complete AST/parser or general vulnerability analyzer. It can miss obfuscated, encoded, concatenated and unsupported forms and can flag synthetic or inactive credentials.
 
@@ -86,7 +90,7 @@ static/shield.svg
 
 No server inference, Space build, paid API, GPU or compute upgrade is required. The canonical `model/forest.json`, original `pushguard_model.pkl`, Python app/notebook and development sources remain in GitHub; their data are packaged into the browser bundle as needed. Use a Static HTML Space, as described in the [official guide](https://huggingface.co/docs/hub/spaces-sdks-static).
 
-The existing GitHub Actions automatic workflow is preserved. It tests on pull requests, pushes to `main` and manual dispatch, then optionally syncs after all checks pass. It now includes source-rule tests, reproducible source evaluation and the scanner CSS allowlist entry. Configure Actions variable `HF_SPACE_ID` and secret `HF_TOKEN` for sync. The token belongs only in deployment secrets, never browser code or ordinary repository variables. The action's creation settings do not change an existing Space's visibility. Sync still preserves target-only files.
+GitHub Actions tests pull requests, pushes to `main`, and manual dispatch. On a successful deployment, the follow-up browser job checks the live bundle hash, both model paths, synthetic scans, uploads, masked reports and mobile layout. Configure the Actions variable `HF_SPACE_ID` and secret `HF_TOKEN`. The token is scoped to deployment and host verification. Sync preserves target-only files and the existing Space visibility.
 
 ## Development and verification
 
@@ -112,7 +116,7 @@ The model parity suite compares the exact committed bundle against Python on **7
 
 The separate source-scanner corpus has **32 hand-authored synthetic cases**. Current measured counts are **22 expected findings, 0 false positives, 0 false negatives on those fixtures**. The fixtures were authored with the rules and are not an independent or real-world benchmark. No repository-wide accuracy or recall is claimed. See [machine-readable evaluation](docs/scanner-evaluation.json) and [implementation/test review](SCANNER_REVIEW.md).
 
-The newer audit adds **18 password-development cases** and a **20-case synthetic challenge set frozen before fixes**. On the latter, source scanning measures **TP 10, FP 1, FN 3; precision 90.91%, recall 76.92%, F1 83.33%**. The known missed assembly/alias cases and non-authentication parser-token false positive remain reported. These small engineering fixtures are not a statistical holdout or real-world accuracy estimate, and no Random Forest model was applied to them. See [before-fix baseline](docs/source-pipeline-baseline.json), [current source evaluation](docs/source-pipeline-evaluation.json), and the [detailed integration audit](ML_INTEGRATION_REVIEW.md).
+The rule suite also checks **18 password-development cases** and a **20-file historical challenge**. The release candidate detects all 13 annotated occurrences in that historical challenge, including the remaining Python alias case. The cases guided development, so this is regression evidence. The 112-file synthetic draft awaits independent label review before final evaluation. See the [current rule evaluation](docs/source-pipeline-evaluation.json) and [release preparation report](docs/RELEASE_PREPARATION.md).
 
 Reproduce the historical rule baseline with `node scripts/evaluate_source_pipeline.mjs --against 7c1b1b4 --baseline` (requires that Git commit locally). Normal CI checks current tracked results with `node scripts/evaluate_source_pipeline.mjs --check`. `npm run audit:training` independently verifies the supplied numeric schema and preserved artifact; it does not invent original formulas. If those cannot be recovered, review the [separate v2 preprocessing/retraining proposal](docs/RETRAINING_PROPOSAL_V2.md) before approving any training.
 

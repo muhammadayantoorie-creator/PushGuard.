@@ -96,17 +96,73 @@ for (const fixture of SOURCE_DEVELOPMENT) {
     assert.equal(score.falseNegatives, 0);
   });
 }
-test('historical challenge keeps its annotations and exposes the unresolved alias miss', () => {
+test('historical challenge matches all frozen annotations without RF scores', () => {
   const score = evaluateSourceCorpus(SOURCE_CHALLENGE, scanSource);
-  assert.equal(score.truePositives, 12);
+  assert.equal(score.truePositives, 13);
   assert.equal(score.falsePositives, 0);
-  assert.equal(score.falseNegatives, 1);
+  assert.equal(score.falseNegatives, 0);
   assert.equal(score.precision, 1);
-  assert.equal(score.recall, 12 / 13);
-  assert.equal(score.f1, 24 / 25);
+  assert.equal(score.recall, 1);
+  assert.equal(score.f1, 1);
   assert.equal(score.modelAppliedToSource, false);
-  assert.deepEqual(score.results.filter(row => row.falseNegatives).map(row => row.id),
-    ['known-miss-alias']);
+});
+
+const pythonAliasFindings = content => scanSource({ name: 'alias.py', content }).findings
+  .filter(finding => finding.ruleId === 'python-password-alias');
+
+test('Python alias chains preserve original UTF-16 source location and masking', () => {
+  const content = 'import os\r\na = "synthetic-\u{1f512}-fixture!"\r\nb = a\r\nc = b\r\nlogin("demo", c)';
+  const [finding] = pythonAliasFindings(content);
+  assert.equal(finding.line, 2);
+  assert.equal(finding.column, 6);
+  assert.equal(finding.characterCount, 'synthetic-\u{1f512}-fixture!'.length);
+  assert.equal(finding.maskedValue, '[REDACTED]');
+  assert.equal(finding.severity, 'Medium');
+  assert.ok(!JSON.stringify(finding).includes('synthetic-'));
+});
+
+test('Python alias copies preserve the old origin after a separate name is reassigned', () => {
+  const source = 'a = "firstFixture!"\nb = a\na = "secondFixture!"\nlogin("demo", b)';
+  assert.equal(pythonAliasFindings(source)[0].line, 1);
+  assert.equal(pythonAliasFindings(source.replace('demo", b', 'demo", a'))[0].line, 3);
+  assert.equal(pythonAliasFindings('a = "fixture!"\na = unresolved\nlogin("demo", a)').length, 0);
+  assert.equal(pythonAliasFindings('a = "fixture!"\na = getenv("APP")\nlogin("demo", a)').length, 0);
+  assert.equal(pythonAliasFindings('a = "fixture!"\na = "your_password"\nlogin("demo", a)').length, 0);
+});
+
+test('Python alias analysis stops at scopes, ambiguous uses, and shadowed sinks', () => {
+  for (const content of [
+    'p = "fixture!"\ndef nested():\n    login("demo", p)',
+    'p = "fixture!"\nif enabled:\n    p = other\nlogin("demo", p)',
+    'p = "fixture!"\n"""\nlogin("demo", p)\n"""',
+    'p = "fixture!"\nlogin = unrelated\nlogin("demo", p)',
+    'import login\np = "fixture!"\nlogin("demo", p)',
+    'def login(user, note): pass\np = "fixture!"\nlogin("demo", p)',
+    'p = "fixture!"\nservice.login("demo", p)',
+    'p = "fixture!"\nlogin(p, "not-an-alias")',
+    'p = "fixture!"\nlogin("demo", note=p)',
+    'p = "fixture!"\nlogin(username="demo", p)',
+    'p = "fixture!"\n# login("demo", p)\nprint(p)',
+    'p = "fixture!" + get_secret()\nlogin("demo", p)',
+  ]) assert.equal(pythonAliasFindings(content).length, 0, content);
+});
+
+test('Python alias supports bounded literal concatenation without evaluating code', () => {
+  const content = 'piece = "first!" + "second!"\nretained = piece\nauthenticate(username="demo", password=retained)';
+  const [finding] = pythonAliasFindings(content);
+  const raw = 'first!" + "second!';
+  assert.equal(finding.line, 1);
+  assert.equal(finding.column, 10);
+  assert.equal(finding.characterCount, raw.length);
+  assert.ok(!JSON.stringify(finding).includes(raw));
+  assert.equal(pythonAliasFindings('p = "a" + "b" + "c" + "d" + "e" + "f" + "g"\nlogin("demo", p)').length, 0);
+});
+
+test('Python alias bounds limit copy depth and prefix size', () => {
+  const copies = Array.from({ length: 9 }, (_, i) => `a${i + 1} = a${i}`).join('\n');
+  assert.equal(pythonAliasFindings(`a0 = "fixture!"\n${copies}\nlogin("demo", a9)`).length, 0);
+  assert.equal(pythonAliasFindings(`p = "fixture!"\n${'# boundary\n'.repeat(256)}login("demo", p)`).length, 0);
+  assert.equal(pythonAliasFindings(`p = "fixture!"\n${('#'+'x'.repeat(200)+'\n').repeat(164)}login("demo", p)`).length, 0);
 });
 test('safe context metadata and reports do not expose raw code or passwords', () => {
   const raw = 'PgContextRegression82!';

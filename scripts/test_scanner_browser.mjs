@@ -66,6 +66,12 @@ export async function exerciseScanner({ page, context, artifacts }) {
   } finally {
     await context.setOffline(false); context.off('request', requestListener);
   }
+  await page.locator('#source-code').fill('p = "FabricatedBrowserAlias51!"\nq = p\nlogin("demo", q)');
+  await scan();
+  assert.equal(await page.locator('#stat-findings').innerText(), '1');
+  assert.match(await page.locator('.finding-card').innerText(), /flows to an authentication-like call/);
+  assert.ok(!(await page.locator('.finding-card').innerText()).includes('FabricatedBrowserAlias51!'));
+
   await page.locator('#source-code').fill('password = os.getenv("PASSWORD")');
   assert.equal(await page.locator('#report-json').isDisabled(), true);
   assert.equal(await page.locator('#scan-results-panel').isHidden(), true);

@@ -107,3 +107,28 @@ jobs:
             static/styles.css
             static/scanner.css
             static/shield.svg
+  verify-live:
+    needs: sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Verify published build and browser behavior
+        env:
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: node scripts/verify_live_space.mjs
+      - name: Save live screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-space-checks
+          path: artifacts/live-space/*.png

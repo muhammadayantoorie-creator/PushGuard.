@@ -1,5 +1,5 @@
 {
-  "scannerVersion": "rules-1.1.0",
+  "scannerVersion": "rules-1.2.0",
   "sourceRevision": "current-source",
   "scope": "End-to-end synthetic source scanning; no Random Forest inference",
   "independentStatisticalHoldout": false,
@@ -992,20 +992,20 @@
   },
   "challenge": {
     "cases": 20,
-    "truePositives": 12,
+    "truePositives": 13,
     "falsePositives": 0,
-    "falseNegatives": 1,
+    "falseNegatives": 0,
     "precision": 1,
-    "recall": 0.9230769230769231,
-    "f1": 0.96,
+    "recall": 1,
+    "f1": 1,
     "falsePositiveFindingsPerFile": 0,
     "fileLevel": {
-      "truePositives": 12,
+      "truePositives": 13,
       "falsePositives": 0,
-      "falseNegatives": 1,
+      "falseNegatives": 0,
       "precision": 1,
-      "recall": 0.9230769230769231,
-      "f1": 0.96
+      "recall": 1,
+      "f1": 1
     },
     "modelAppliedToSource": false,
     "matchCriterion": "Category + one-based line; new annotated cases also require exact UTF-16 column and raw source-value length.",
@@ -1102,20 +1102,20 @@
       },
       "py": {
         "cases": 6,
-        "truePositives": 2,
+        "truePositives": 3,
         "falsePositives": 0,
-        "falseNegatives": 1,
+        "falseNegatives": 0,
         "precision": 1,
-        "recall": 0.6666666666666666,
-        "f1": 0.8,
+        "recall": 1,
+        "f1": 1,
         "falsePositiveFindingsPerFile": 0,
         "fileLevel": {
-          "truePositives": 2,
+          "truePositives": 3,
           "falsePositives": 0,
-          "falseNegatives": 1,
+          "falseNegatives": 0,
           "precision": 1,
-          "recall": 0.6666666666666666,
-          "f1": 0.8
+          "recall": 1,
+          "f1": 1
         }
       },
       "ts": {
@@ -1342,14 +1342,14 @@
         "id": "known-miss-alias",
         "fileName": "alias.py",
         "language": "py",
-        "truePositives": 0,
+        "truePositives": 1,
         "falsePositives": 0,
-        "falseNegatives": 1,
+        "falseNegatives": 0,
         "expectedFindings": 1,
-        "actualFindings": 0,
-        "fileTruePositive": 0,
+        "actualFindings": 1,
+        "fileTruePositive": 1,
         "fileFalsePositive": 0,
-        "fileFalseNegative": 1
+        "fileFalseNegative": 0
       },
       {
         "id": "known-miss-char-array",

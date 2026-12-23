@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { exerciseScanner } from './test_scanner_browser.mjs';
+
+const space = process.env.HF_SPACE_ID;
+const token = process.env.HF_TOKEN;
+const assets = new Set(['/', '/index.html', '/static/pushguard.js', '/static/styles.css',
+  '/static/scanner.css', '/static/shield.svg']);
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const credentials = { Authorization: `Bearer ${token}` };
+let phase = 'validate destination';
+
+try {
+  assert.match(space ?? '', /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/i);
+  assert.ok(token);
+  const [owner, repo] = space.split('/');
+  const metadataUrl = `https://huggingface.co/api/spaces/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const infoResponse = await fetch(metadataUrl, { headers: credentials, redirect: 'error', signal: AbortSignal.timeout(15000) });
+  if (!infoResponse.ok) throw new Error(`Space metadata returned HTTP ${infoResponse.status}`);
+  const info = await infoResponse.json();
+  assert.equal(info.id?.toLowerCase(), space.toLowerCase());
+  assert.equal(info.sdk, 'static');
+  // Use the Hub-reported subdomain for this verified Space. Never forward the
+  // deployment credential to a redirect, custom host, or browser JavaScript.
+  const subdomain = info.subdomain ?? `${owner}-${repo}`.toLowerCase();
+  assert.match(subdomain, /^[a-z0-9-]+$/);
+  const origin = `https://${subdomain}.hf.space`;
+  const bundleSha = hash(await readFile(new URL('../static/pushguard.js', import.meta.url)));
+  phase = 'wait for the published bundle';
+  let liveHeaders;
+  let lastStatus = 'unknown';
+  const headerOptions = info.private
+    ? [{ 'X-HF-Authorization': `Bearer ${token}` }, credentials]
+    : [{}];
+  for (let attempt = 0; attempt < 16 && !liveHeaders; attempt++) {
+    for (const headers of headerOptions) {
+      const response = await fetch(`${origin}/static/pushguard.js`, {
+        headers, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (!response) continue;
+      lastStatus = response.status;
+      if (response.ok) {
+        if (hash(Buffer.from(await response.arrayBuffer())) === bundleSha) {
+          liveHeaders = headers;
+          break;
+        }
+      } else {
+        await response.body?.cancel();
+      }
+    }
+    if (!liveHeaders) await delay(5000);
+  }
+  if (!liveHeaders) {
+    console.error(`Live asset did not match the release bundle. Last HTTP status: ${lastStatus}.`);
+    throw new Error('Live bundle unavailable');
+  }
+  console.log(`Published bundle matches the checkout (SHA-256 ${bundleSha}).`);
+
+  phase = 'open the authenticated application';
+  const artifacts = join('artifacts', 'live-space');
+  await mkdir(artifacts, { recursive: true });
+  const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined,
+    args: ['--disable-gpu'] });
+  try {
+    const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block',
+      viewport: { width: 1440, height: 1080 } });
+    await context.route('**/*', async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin !== origin || !assets.has(url.pathname) || request.method() !== 'GET') {
+        await route.abort();
+        return;
+      }
+      try {
+        const response = await route.fetch({ headers: { ...request.headers(), ...liveHeaders }, maxRedirects: 0 });
+        if (!response.ok()) throw new Error('Static asset unavailable.');
+        if (url.pathname === '/static/pushguard.js' && hash(await response.body()) !== bundleSha) {
+          throw new Error('Browser bundle differs from release.');
+        }
+        await route.fulfill({ response });
+      } catch {
+        await route.abort();
+      }
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    let pageErrorCount = 0;
+    page.on('pageerror', () => pageErrorCount++);
+    assert.ok((await page.goto(origin))?.ok());
+    await page.waitForFunction(() => document.querySelector('#model-status')?.textContent === 'Original model loaded');
+    phase = 'check baseline predictions';
+    await page.locator('#view-manual').click();
+    for (const [example, expected, probability] of [
+      ['Benign candidate', 'Likely benign', '0.50%'],
+      ['Credential candidate', 'Potential credential', '100.00%'],
+    ]) {
+      await page.getByRole('button', { name: example, exact: true }).click();
+      await page.getByRole('button', { name: 'Classify candidate' }).click();
+      assert.equal(await page.locator('#result-heading').innerText(), expected);
+      assert.equal(await page.locator('#credential-probability').innerText(), probability);
+    }
+    phase = 'check scanner, masked reports, and mobile layout';
+    await exerciseScanner({ page, context, artifacts });
+    assert.equal(pageErrorCount, 0);
+    console.log(`Hosted checks passed: ${origin}/ (static, ${info.private ? 'private' : 'public'}).`);
+  } finally {
+    await browser.close();
+  }
+} catch {
+  // Browser exceptions may include request metadata. Emit only bounded diagnostics.
+  console.error(`Live Space verification failed during: ${phase}.`);
+  process.exitCode = 1;
+}

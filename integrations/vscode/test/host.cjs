@@ -20,7 +20,8 @@ async function run() {
   const workspaceFile = vscode.Uri.joinPath(root, 'workspace.py');
   const fixture = 'SyntheticOnlyVsCode!748';
   await vscode.workspace.fs.writeFile(file, Buffer.from(`password = "${fixture}"\n`));
-  await vscode.workspace.fs.writeFile(workspaceFile, Buffer.from('password = "AnotherFabricatedTest!987"\n'));
+  await vscode.workspace.fs.writeFile(workspaceFile,
+    Buffer.from('p = "AnotherFabricatedTest!987"\nq = p\nlogin("demo", q)\n'));
   const document = await vscode.workspace.openTextDocument(file);
   const editor = await vscode.window.showTextDocument(document);
   const diagnostics = uri => vscode.languages.getDiagnostics(uri).filter(item => item.source === 'PushGuard');
@@ -37,6 +38,11 @@ async function run() {
 
   await vscode.commands.executeCommand('pushguard.scanWorkspace');
   await waitFor(() => diagnostics(workspaceFile).length === 1, 'Workspace scan should report the second file.');
+  const [alias] = diagnostics(workspaceFile);
+  assert.equal(alias.severity, vscode.DiagnosticSeverity.Warning);
+  assert.equal(alias.code, 'python-password-alias');
+  assert.equal(alias.range.start.line, 0);
+  assert.ok(!alias.message.includes('AnotherFabricatedTest!987'));
 
   const config = vscode.workspace.getConfiguration('pushguard');
   await config.update('scanOnSave', true, vscode.ConfigurationTarget.Workspace);
