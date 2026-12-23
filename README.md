@@ -90,7 +90,7 @@ static/shield.svg
 
 No server inference, Space build, paid API, GPU or compute upgrade is required. The canonical `model/forest.json`, original `pushguard_model.pkl`, Python app/notebook and development sources remain in GitHub; their data are packaged into the browser bundle as needed. Use a Static HTML Space, as described in the [official guide](https://huggingface.co/docs/hub/spaces-sdks-static).
 
-GitHub Actions tests pull requests, pushes to `main`, and manual dispatch. On a successful deployment, the follow-up browser job checks the live bundle hash, both model paths, synthetic scans, uploads, masked reports and mobile layout. Configure the Actions variable `HF_SPACE_ID` and secret `HF_TOKEN`. The token is scoped to deployment and host verification. Sync preserves target-only files and the existing Space visibility.
+GitHub Actions tests pull requests, pushes to `main`, and manual dispatch. After sync, it compares all six deployment files at the published Hugging Face revision with the checkout. Chromium then tests the verified files over loopback, covering both model paths, synthetic scans, uploads, masked reports and mobile layout. A separate hosted browser check runs automatically for public Spaces and can be enabled for private Spaces when dispatching the workflow. Configure the Actions variable `HF_SPACE_ID` and secret `HF_TOKEN`. Sync preserves target-only files and the existing Space visibility.
 
 ## Development and verification
 

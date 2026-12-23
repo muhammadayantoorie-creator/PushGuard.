@@ -1,6 +1,11 @@
 name: Test and deploy static PushGuard
 on:
   workflow_dispatch:
+    inputs:
+      verify_private_runtime:
+        description: Also test the hosted runtime of a private Space
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -36,6 +41,7 @@ jobs:
       - run: node --test tests/scanner.test.mjs
       - run: node --test tests/source-v2.test.mjs
       - run: node --test tests/platform.test.mjs
+      - run: node --test tests/published-space.test.mjs
       - run: node scripts/evaluate_scanner.mjs --check
       - run: node scripts/audit_training.mjs --check
       - run: node scripts/evaluate_source_pipeline.mjs --check
@@ -107,8 +113,42 @@ jobs:
             static/styles.css
             static/scanner.css
             static/shield.svg
-  verify-live:
+  verify-published:
     needs: sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      public_space: ${{ steps.snapshot.outputs.public_space }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify files at the published Hub revision
+        id: snapshot
+        env:
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: node scripts/verify_published_space.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Test the verified snapshot in Chromium
+        env:
+          PUSHGUARD_TEST_ROOT: artifacts/published-space/snapshot
+          PUSHGUARD_TEST_ARTIFACTS: artifacts/published-space/browser
+        run: npm run test:browser
+      - name: Save published snapshot screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-space-checks
+          path: artifacts/published-space/browser/*.png
+  verify-live:
+    needs: verify-published
+    if: ${{ needs.verify-published.outputs.public_space == 'true' || (github.event_name == 'workflow_dispatch' && inputs.verify_private_runtime) }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

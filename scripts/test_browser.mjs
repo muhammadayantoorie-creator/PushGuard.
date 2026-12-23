@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { exerciseScanner } from './test_scanner_browser.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const artifacts = join(root, 'artifacts');
+const repository = fileURLToPath(new URL('../', import.meta.url));
+const root = resolve(process.env.PUSHGUARD_TEST_ROOT || repository);
+const artifacts = resolve(process.env.PUSHGUARD_TEST_ARTIFACTS || join(repository, 'artifacts'));
 await mkdir(artifacts, { recursive: true });
 const files = new Set(['index.html', 'static/pushguard.js', 'static/styles.css', 'static/scanner.css', 'static/shield.svg']);
 const blockedAssets = new Set(['static/predictor.js', 'static/predictor.mjs', 'model/forest.json', 'examples.json']);
