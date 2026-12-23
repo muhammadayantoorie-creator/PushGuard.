@@ -30,9 +30,14 @@ async function privateSpaceSession(metadataUrl, origin) {
   const signedCookie = response.headers.getSetCookie()
     .map(value => /^spaces-jwt=([A-Za-z0-9_.%-]+)(?:;|$)/.exec(value)?.[1]).find(Boolean);
   await response.body?.cancel();
-  return { cookie: `spaces-jwt=${signedCookie ?? session}` };
+  return { cookie: `spaces-jwt=${signedCookie ?? session}`, sign: session, entryStatus: response.status };
 }
 
+function signedAsset(origin, path, sign) {
+  const url = new URL(path, origin);
+  if (sign) url.searchParams.set('__sign', sign);
+  return url.href;
+}
 try {
   assert.match(space ?? '', /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/i);
   assert.ok(token);
@@ -43,29 +48,45 @@ try {
   const info = await infoResponse.json();
   assert.equal(info.id?.toLowerCase(), space.toLowerCase());
   assert.equal(info.sdk, 'static');
+  const state = info.runtime?.stage;
+  console.log(`Verified target is a ${info.private ? 'private' : 'public'} Static Space; runtime stage: ${/^[A-Z_]+$/.test(state ?? '') ? state : 'unavailable'}.`);
   // Use the Hub-reported subdomain for this verified Space. Only the Hub API
   // receives the deployment token. The app origin receives its Space session.
   const subdomain = info.subdomain ?? `${owner}-${repo}`.toLowerCase();
   assert.match(subdomain, /^[a-z0-9-]+$/);
   const origin = `https://${subdomain}.hf.space`;
   const bundleSha = hash(await readFile(new URL('../static/pushguard.js', import.meta.url)));
+  phase = 'check Hub repository revision';
+  const hubBundle = await fetch(`https://huggingface.co/spaces/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/resolve/main/static/pushguard.js`,
+    { headers: credentials, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  const hubMatches = hubBundle.ok && hash(Buffer.from(await hubBundle.arrayBuffer())) === bundleSha;
+  if (!hubBundle.ok) await hubBundle.body?.cancel();
+  console.log(`Hub bundle HTTP ${hubBundle.status}; release checksum ${hubMatches ? 'matched' : 'not confirmed'}.`);
   phase = 'open private Space session';
-  const headers = info.private ? await privateSpaceSession(metadataUrl, origin) : {};
+  const session = info.private ? await privateSpaceSession(metadataUrl, origin) : null;
+  if (session) console.log(`Signed Space entry returned HTTP ${session.entryStatus}.`);
+  const headers = session ? { cookie: session.cookie } : {};
   phase = 'wait for the published bundle';
-  let verified = false, lastStatus = 'unknown';
-  for (let attempt = 0; attempt < 16 && !verified; attempt++) {
-    const response = await fetch(`${origin}/static/pushguard.js`, {
-      headers, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
-    }).catch(() => null);
-    if (response) {
-      lastStatus = response.status;
-      if (response.ok) {
-        verified = hash(Buffer.from(await response.arrayBuffer())) === bundleSha;
-      } else {
-        await response.body?.cancel();
+  let verified = false, lastStatus = 'unknown', useSignedAsset = false;
+  for (let attempt = 0; attempt < 8 && !verified; attempt++) {
+    for (const sign of session ? [null, session.sign] : [null]) {
+      const response = await fetch(signedAsset(origin, '/static/pushguard.js', sign), {
+        headers, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (response) {
+        lastStatus = response.status;
+        if (response.ok) {
+          verified = hash(Buffer.from(await response.arrayBuffer())) === bundleSha;
+          if (verified) {
+            useSignedAsset = Boolean(sign);
+            break;
+          }
+        } else {
+          await response.body?.cancel();
+        }
       }
     }
-    if (!verified) await delay(5000);
+    if (!verified) await delay(4000);
   }
   if (!verified) {
     console.error(`Live asset did not match the release bundle. Last HTTP status: ${lastStatus}.`);
@@ -92,7 +113,10 @@ try {
         return;
       }
       try {
-        const response = await route.fetch({ headers: { ...request.headers(), ...headers }, maxRedirects: 0 });
+        const response = await route.fetch({
+          ...(useSignedAsset ? { url: signedAsset(origin, url.pathname, session.sign) } : {}),
+          headers: { ...request.headers(), ...headers }, maxRedirects: 0,
+        });
         if (!response.ok()) throw new Error('Static asset unavailable.');
         if (url.pathname === '/static/pushguard.js' && hash(await response.body()) !== bundleSha) {
           throw new Error('Browser bundle differs from release.');
