@@ -5,7 +5,10 @@ export const SCANNER_VERSION = 'rules-1.1.0';
 const SCAN_ENCODER = new TextEncoder();
 const SCAN_EXTENSIONS = { py: 'Python', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript',
   cjs: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', java: 'Java', cpp: 'C++', cc: 'C++',
-  cxx: 'C++', h: 'C++', hpp: 'C++', hh: 'C++', json: 'JSON', yaml: 'YAML', yml: 'YAML', env: 'ENV', pem: 'PEM', key: 'PEM' };
+  cxx: 'C++', h: 'C++', hpp: 'C++', hh: 'C++', c: 'C', cs: 'C#', php: 'PHP', go: 'Go', rs: 'Rust',
+  rb: 'Ruby', sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'Shell', json: 'JSON', yaml: 'YAML', yml: 'YAML',
+  env: 'ENV', pem: 'PEM', key: 'PEM', toml: 'TOML', xml: 'XML', config: 'XML', ini: 'Config',
+  cfg: 'Config', conf: 'Config', properties: 'Config' };
 export const SCAN_RECOMMENDATIONS = Object.freeze({
   'API key': 'Revoke or rotate the key with its issuer. Load its replacement from an environment variable or a secret manager; review repository history and access logs.',
   'Password': 'Change the exposed password and any reused password. Remove hardcoded values and load secrets from protected runtime configuration.',
@@ -17,8 +20,9 @@ export const SCAN_RECOMMENDATIONS = Object.freeze({
 export function sourceLanguage(name, text = '') {
   const base = String(name).split(/[\\/]/).pop().toLowerCase();
   if (/^(?:\.env(?:\..+)?|.+\.env(?:\..+)?)$/.test(base)) return 'ENV';
-  const known = SCAN_EXTENSIONS[base.split('.').pop()];
-  if (known) return known;
+  if (['dockerfile', 'makefile', 'gemfile', 'rakefile'].includes(base)) return 'Config';
+  const extension = base.split('.').pop();
+  if (Object.hasOwn(SCAN_EXTENSIONS, extension)) return SCAN_EXTENSIONS[extension];
   if (/^\s*(?:export\s+)?[A-Z][A-Z0-9_]*\s*=/m.test(text)) return 'ENV';
   if (/^\s*[\w.-]+:\s+[^\s]/m.test(text)) return 'YAML';
   return 'Code';
@@ -49,6 +53,41 @@ function scanCategory(key, context) {
   }
   if (/apikey|apisecret|clientsecret|secretkey|accesskey|signingkey|encryptionkey/.test(name) || name === 'secret') return 'API key';
   if (/^(?:authorization|auth|jwt|bearer)$/.test(name) || /(?:token|authkey)$/.test(name)) return 'Authentication token';
+  return null;
+}
+
+// Restrict this contextual exclusion to a generic token variable with an
+// identifier-like label and a nearby explicit lexer/parser use.
+export function scanIsLexicalTokenLabel(text, start, end, value) {
+  if (!/^[A-Za-z][A-Za-z0-9_]{11,80}$/.test(value)
+      || !/(?:^|_)(?:identifier|syntax|lexer|parser|grammar)(?:_|$)/i.test(value)) return false;
+  const prefix = text.slice(Math.max(0, start - 100), start);
+  const suffix = text.slice(end, end + 180);
+  return /(?:^|[\s;])token[ \t]*=[ \t]*["'`]$/i.test(prefix)
+    && /\b(?:parse(?:Syntax)?Token|emitToken|lexToken|readSyntaxToken)[ \t]*\([ \t]*token[ \t]*[,)]/i.test(suffix);
+}
+
+function scanStaticPassword(text, offset, language) {
+  const window = text.slice(offset, offset + 2048);
+  if (['JavaScript', 'TypeScript', 'Java', 'C#'].includes(language)) {
+    const match = /^([ \t]*)("(?:[^"\\\r\n]{1,80})"|'(?:[^'\\\r\n]{1,80})')((?:[ \t]*\+[ \t]*(?:"[^"\\\r\n]{1,80}"|'[^'\\\r\n]{1,80}')){1,5})(?=[ \t]*(?:[;\r\n}]|$))/.exec(window);
+    if (match && !/^\s*\+/.test(window.slice(match[0].length))) {
+      const chunks = (match[2] + match[3]).match(/"[^"\\\r\n]*"|'[^'\\\r\n]*'/g);
+      if (['Java', 'C#'].includes(language) && chunks.some(chunk => chunk[0] !== '"')) return null;
+      const value = chunks.map(chunk => chunk.slice(1, -1)).join('');
+      if (!scanPlaceholder(value, true)) {
+        const start = offset + match[1].length + 1, end = offset + match[0].length - 1;
+        return { start, end, value: text.slice(start, end) };
+      }
+    }
+  }
+  if (['Java', 'C', 'C++'].includes(language)) {
+    const match = /^[ \t]*\{[ \t]*('[A-Za-z0-9_!@#%&*+.,:;=?~-]'(?:[ \t]*,[ \t]*'[A-Za-z0-9_!@#%&*+.,:;=?~-]'){3,63})[ \t]*\}(?=[ \t]*(?:[;\r\n}]|$))/.exec(window);
+    if (match) {
+      const start = offset + match[0].indexOf(match[1]);
+      return { start, end: start + match[1].length, value: match[1] };
+    }
+  }
   return null;
 }
 
@@ -148,6 +187,7 @@ export function scanSource(file, options = {}) {
     ['aws-access-id', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, 'AWS access key identifier', 'API key', 'High'],
     ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{30,255}|github_pat_[A-Za-z0-9_]{40,255})\b/g, 'GitHub token format', 'Authentication token', 'High'],
     ['gitlab-token', /\bglpat-[A-Za-z0-9_-]{20,200}\b/g, 'GitLab token format', 'Authentication token', 'High'],
+    ['hugging-face-token', /\bhf_[A-Za-z0-9]{30,64}\b/g, 'Hugging Face token format', 'Authentication token', 'High'],
     ['slack-token', /\bxox[baprs]-[A-Za-z0-9-]{20,250}\b/g, 'Slack token format', 'Authentication token', 'High'],
     ['stripe-key', /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,200}\b/g, 'Stripe key format', 'API key', 'High'],
     ['google-key', /\bAIza[A-Za-z0-9_-]{35}\b/g, 'Google API key format', 'API key', 'High'],
@@ -178,6 +218,16 @@ export function scanSource(file, options = {}) {
   }
 
   const headers = /\b(Bearer|Basic)[ \t]+([A-Za-z0-9._~+\/-]{12,2048}={0,2})/gi;
+  const azureKeys = /\bAccountKey=([A-Za-z0-9+/]{40,128}={0,2})(?=;|["'\s]|$)/gi;
+  for (const match of text.matchAll(azureKeys)) {
+    const prefix = text.slice(Math.max(0, match.index - 512), match.index).split('\n').at(-1);
+    const suffix = text.slice(match.index + match[0].length, match.index + match[0].length + 512).split('\n')[0];
+    if (!/\bAccountName=[a-z0-9]{3,24};/i.test(prefix + ' ' + suffix)) continue;
+    const start = match.index + 'AccountKey='.length;
+    collect(start, start + match[1].length, match[1], 'azure-storage-account-key', 'Azure Storage account key',
+      'API key', 'High', 92, 'An Azure Storage connection string contains a literal account key.');
+    if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
   for (const match of text.matchAll(headers)) {
     const start = match.index + match[0].indexOf(match[2]);
     collect(start, start + match[2].length, match[2], 'authorization-literal', `${match[1].toLowerCase() === 'basic' ? 'Basic' : 'Bearer'} authorization literal`,
@@ -190,9 +240,20 @@ export function scanSource(file, options = {}) {
     const category = scanCategory(key, context);
     if (!category) return;
     const weakPassword = category === 'Password' || category === 'Database credential';
-    const literal = scanLiteral(text, valueStart, kind === 'assignment' && (language === 'ENV' || language === 'YAML'
+    if (weakPassword && kind === 'assignment') {
+      const assembly = scanStaticPassword(text, valueStart, language);
+      if (assembly) {
+        collect(assembly.start, assembly.end, assembly.value, 'credential-static-assembly',
+          'Hardcoded credential assembled from literals', category, 'High', 40,
+          'A credential-like field is assigned a bounded sequence of static literals.',
+          { allowWeakPassword: true, contextKind: 'Static literal assembly' });
+        return;
+      }
+    }
+    const literal = scanLiteral(text, valueStart, kind === 'assignment' && (['ENV', 'YAML', 'Config'].includes(language)
       || category === 'Database credential' && /server=|database=|data source=/i.test(context.split('\n').at(-1))), weakPassword);
     if (!literal || scanPlaceholder(literal.value, weakPassword)) return;
+    if (scanIsLexicalTokenLabel(text, literal.start, literal.end, literal.value)) return;
     const minimum = /Password|Database/.test(category) ? 1 : 12;
     if (literal.value.trim().length < minimum) return;
     collect(literal.start, literal.end, literal.value, kind === 'assignment' ? 'credential-assignment' : 'credential-comparison',
@@ -205,6 +266,21 @@ export function scanSource(file, options = {}) {
   for (const match of text.matchAll(assignments)) {
     inspectCredential(match[1], match.index + match[0].length, match.index, 'assignment');
     if (candidates.length >= cap * 4) { truncated = true; break; }
+  }
+  if (language === 'XML') {
+    const tags = /<([A-Za-z_][\w.-]{0,99})>([^<>\r\n]{1,4096})<\/\1>/g;
+    for (const match of text.matchAll(tags)) {
+      const category = scanCategory(match[1], '');
+      if (!category) continue;
+      const value = match[2].trim();
+      const weak = category === 'Password' || category === 'Database credential';
+      if (scanPlaceholder(value, weak) || value.length < (weak ? 1 : 12)) continue;
+      const start = match.index + match[1].length + 2 + match[2].indexOf(value);
+      collect(start, start + value.length, value, 'xml-credential-element', `Hardcoded ${category.toLowerCase()}`,
+        category, weak ? 'High' : 'Medium', 30, 'An XML element with a credential-like name contains literal text.',
+        { allowWeakPassword: weak, contextKind: 'XML text element' });
+      if (candidates.length >= cap * 4) { truncated = true; break; }
+    }
   }
   const comparisons = /["']?([A-Za-z_$][A-Za-z0-9_$.-]{0,99})["']?(?:[ \t]*\])?[ \t]*(?:===|!==|==|!=)[ \t]*/g;
   for (const match of text.matchAll(comparisons)) {
@@ -282,6 +358,7 @@ export function maskedScanReport(result) {
     files: result.files.map(file => ({ name: file.name, language: file.language, bytes: file.bytes,
       lineCount: file.lineCount, findingCount: file.findingCount, findingsTruncated: file.findingsTruncated })),
     statistics: { filesScanned: result.files.length, linesScanned: result.totalLines, bytesScanned: result.totalBytes,
+      durationMs: Number.isFinite(result.durationMs) ? result.durationMs : null,
       findings: result.findings.length, severities: result.severityCounts, truncated: result.truncated },
     findings: result.findings.map(f => ({ fileName: f.fileName, line: f.line, endLine: f.endLine, column: f.column,
       category: f.category, severity: f.severity, ruleId: f.ruleId, maskedValue: f.maskedValue,

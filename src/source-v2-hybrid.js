@@ -1,32 +1,47 @@
-import { scanSources, SCAN_LIMITS } from './scanner.js';
+import { scanSources, SCAN_LIMITS, scanIsLexicalTokenLabel } from './scanner.js';
 import { extractV2Candidates, validateV2Model, predictV2Vector } from './source-v2.js';
 
-export function scanWithSourceV2(files, spec, extractorDigest, sourceModel = null) {
+export function scanWithSourceV2(files, spec, extractorDigest, sourceModel = null, onProgress,
+  { mode = 'hybrid', threshold = .5 } = {}) {
   const result = scanSources(files);
+  if (!['hybrid', 'ai'].includes(mode) || !Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+    throw new Error('Invalid source-v2 scan mode or threshold.');
+  }
+  if (mode === 'ai') {
+    result.findings = [];
+    result.truncated = false;
+    result.files = result.files.map(file => ({ ...file, findingCount: 0, findingsTruncated: false }));
+  }
   if (sourceModel) validateV2Model(sourceModel, spec, extractorDigest);
   let preparedCount = 0, predictionCount = 0, candidateTruncation = false;
   const newFindings = [];
   const cappedFiles = new Set();
+  const findingsByFile = new Map(result.files.map(file => [file.id, []]));
+  for (const finding of result.findings) findingsByFile.get(finding.fileId).push(finding);
   files.forEach((file, index) => {
     const fileId = String(file.id || `file-${index + 1}`);
+    const fileFindings = findingsByFile.get(fileId);
+    const spanKey = (line, column, length) => `${line}:${column}:${length}`;
+    const exactMatches = new Map(fileFindings.map(f => [spanKey(f.line, f.column, f.characterCount), f]));
     let fileFindingCount = result.files[index].findingCount;
     const prepared = extractV2Candidates(file, spec);
+    const normalized = file.content.replace(/\r\n?/g, '\n');
     preparedCount += prepared.candidates.length;
     candidateTruncation ||= prepared.truncated;
     for (const candidate of prepared.candidates) {
       if (!sourceModel) continue;
       predictionCount++;
       const prediction = predictV2Vector(sourceModel, candidate.features);
-      const match = result.findings.find(f => f.fileId === fileId && f.line === candidate.line
-        && f.column === candidate.column && f.characterCount === candidate.value.length);
+      const match = exactMatches.get(spanKey(candidate.line, candidate.column, candidate.value.length));
       if (match) {
         match.modelProbability = prediction.probabilities[1];
         match.modelPrediction = prediction.class;
         match.detectionMethod = 'Rule match + source-v2 model';
         match.probabilityReason = 'Genuine source-v2 Random Forest score; uncalibrated, not a guarantee.';
         match.modelSchema = spec.schema_id;
-      } else if (prediction.class === 1) {
-        const overlapsRule = result.findings.some(f => f.fileId === fileId && candidate.line >= f.line && candidate.line <= f.endLine
+      } else if (threshold === .5 ? prediction.class === 1 : prediction.probabilities[1] > threshold) {
+        if (mode === 'hybrid' && scanIsLexicalTokenLabel(normalized, candidate.start, candidate.end, candidate.value)) continue;
+        const overlapsRule = fileFindings.some(f => candidate.line >= f.line && candidate.line <= f.endLine
           && (candidate.line !== f.line || candidate.column < f.column + f.characterCount)
           && (candidate.line !== f.endLine || candidate.column + candidate.value.length > f.column));
         if (overlapsRule) continue;
@@ -47,6 +62,7 @@ export function scanWithSourceV2(files, spec, extractorDigest, sourceModel = nul
           sourceContext: { kind: candidate.kind, fromLine: Math.max(1, candidate.line - 2), toLine: candidate.line + 2 } });
       }
     }
+    onProgress?.(index + 1, files.length);
   });
   for (const finding of result.findings) {
     if (finding.modelProbability === null) finding.probabilityReason = sourceModel

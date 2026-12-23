@@ -122,3 +122,32 @@
   #source-code, #demo-preview { font-size: 16px; min-height: 190px; padding: 11px; }
   .editor-toolbar input, .editor-toolbar select, .demo-input select, .feature-field input { font-size: 16px; }
 }
+.editor-stack { position: relative; }
+#source-highlight {
+  position: absolute; inset: 0; margin: 0; padding: 15px; border: 1px solid transparent;
+  white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; pointer-events: none;
+  color: #edf6e4; font: 14px/1.65 var(--mono); tab-size: 4;
+}
+#source-code.highlighted { position: relative; background: transparent; color: transparent; }
+.editor-stack:has(.highlighted) { border-radius: 11px; background: #203427; }
+.syntax-comment { color: #b6cbb1; }
+.syntax-string { color: #ffe680; }
+.syntax-number { color: #e7bae9; }
+.syntax-keyword { color: #a8d9fb; }
+#scan-progress { flex: 1 0 100%; accent-color: #5c824e; height: 8px; }
+.risk-summary { margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+#risk-description { margin: 4px 0 9px; font-size: 13px; color: var(--muted); }
+#severity-chart { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.severity-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; min-height: 44px; padding: 7px; border: 1px solid var(--control-line); border-radius: 8px; text-align: left; }
+.severity-row meter { flex: 1 1 30px; width: 30px; }
+.severity-row strong { margin-inline-start: auto; }
+.severity-row[aria-pressed="true"] { box-shadow: inset 0 -3px #795600; }
+.severity-low { background: #e4efdf; color: #254128; }
+.replacement-code { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px; border-radius: 7px; color: var(--ink); background: var(--soft); }
+[data-theme="dark"] .coverage-card { background: #344c36; border-color: #637956; }
+[data-theme="dark"] .coverage-card li + li { border-color: var(--line); }
+[data-theme="dark"] .drop-symbol, [data-theme="dark"] .drop-zone.dragging,
+[data-theme="dark"] .report-actions button:hover:not(:disabled), [data-theme="dark"] .drop-zone button:hover,
+[data-theme="dark"] .unavailable-probability { color: #233d2b; }
+@media (max-width: 675px) { #severity-chart { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { #source-highlight { font-size: 16px; padding: 11px; } }

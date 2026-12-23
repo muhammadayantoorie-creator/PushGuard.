@@ -1,9 +1,48 @@
 import { SCAN_LIMITS, supportedSourceFile, sourceLanguage, maskedScanReport, scanReportCSV } from './scanner.js';
+import { replacementExample, scanReportHTML, scanReportSARIF } from './scan-reports.js';
 
 export function mountScanner({ workerSource, demos }) {
   const sc = id => document.getElementById(id);
   let mode = 'paste', queuedFiles = [], demoFiles = [], result = null, worker = null, workerURL = null, revision = 0;
-  const severityRank = { Critical: 0, High: 1, Medium: 2 };
+  const severityRank = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+  const reportFormats = {
+    json: ['application/json', data => JSON.stringify(maskedScanReport(data), null, 2)],
+    csv: ['text/csv;charset=utf-8', scanReportCSV],
+    html: ['text/html;charset=utf-8', scanReportHTML],
+    sarif: ['application/sarif+json', data => JSON.stringify(scanReportSARIF(data), null, 2)],
+  };
+  sc('theme-toggle').addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    sc('theme-toggle').setAttribute('aria-pressed', String(dark));
+    sc('theme-toggle').textContent = dark ? 'Light mode' : 'Dark mode';
+  });
+  const editor = sc('source-code'), highlight = sc('source-highlight');
+  function syncHighlight() {
+    highlight.scrollTop = editor.scrollTop;
+    highlight.scrollLeft = editor.scrollLeft;
+  }
+  editor.addEventListener('scroll', syncHighlight);
+  function paintSource(value) {
+    const enabled = value.length > 0 && value.length <= 60000;
+    editor.classList.toggle('highlighted', enabled);
+    highlight.hidden = !enabled;
+    highlight.replaceChildren();
+    if (!enabled) return;
+    const tokens = /\/\/[^\r\n]*|#[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`[^`\r\n]*`|\b(?:const|let|var|class|def|function|return|import|from|if|else|public|private|new|true|false|null|fn|func|package|export)\b|\b\d+(?:\.\d+)?\b/g;
+    const fragment = document.createDocumentFragment();
+    let offset = 0;
+    for (const match of value.matchAll(tokens)) {
+      fragment.append(value.slice(offset, match.index));
+      const token = match[0];
+      const kind = /^[#\/]/.test(token) ? 'comment' : /^["'`]/.test(token) ? 'string' : /^\d/.test(token) ? 'number' : 'keyword';
+      fragment.append(element('span', 'syntax-' + kind, token));
+      offset = match.index + token.length;
+    }
+    fragment.append(value.slice(offset) + '\n');
+    highlight.append(fragment);
+    syncHighlight();
+  }
   const error = message => { sc('scan-error').textContent = message || ''; sc('scan-error').hidden = !message; };
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -16,6 +55,7 @@ export function mountScanner({ workerSource, demos }) {
     if (workerURL) URL.revokeObjectURL(workerURL);
     worker = null; workerURL = null;
     sc('scan-cancel').hidden = true;
+    sc('scan-progress').hidden = true;
     sc('run-scan').disabled = false;
     sc('run-scan').textContent = 'Scan code →';
   }
@@ -24,7 +64,7 @@ export function mountScanner({ workerSource, demos }) {
     stopWorker();
     result = null;
     sc('scan-status').textContent = message;
-    ['report-json', 'report-csv'].forEach(id => { sc(id).disabled = true; });
+    Object.keys(reportFormats).forEach(format => { sc('report-' + format).disabled = true; });
     sc('scan-results-list').replaceChildren();
     sc('scan-results-panel').hidden = true;
     sc('scan-empty').hidden = false;
@@ -63,6 +103,12 @@ export function mountScanner({ workerSource, demos }) {
   });
   function updateEditorMeta() {
     const value = sc('source-code').value;
+    paintSource(value);
+    if (value.length > SCAN_LIMITS.maxFileBytes) {
+      sc('editor-lines').textContent = 'Size limit exceeded';
+      sc('editor-size').textContent = 'Over 1 MiB';
+      return;
+    }
     sc('editor-lines').textContent = `${value ? value.split('\n').length : 0} lines`;
     sc('editor-size').textContent = `${(new TextEncoder().encode(value).length / 1024).toFixed(1)} KiB`;
   }
@@ -71,7 +117,7 @@ export function mountScanner({ workerSource, demos }) {
     sc('queued-files').replaceChildren();
     queuedFiles.forEach(file => {
       const row = element('div', 'queued-file');
-      row.append(element('span', 'file-glyph', '⌘'), element('strong', '', file.name),
+      row.append(element('span', 'file-glyph', '⌘'), element('strong', '', file.webkitRelativePath || file.name),
         element('span', 'file-size', `${(file.size / 1024).toFixed(1)} KiB`));
       const remove = element('button', 'file-remove', '×');
       remove.type = 'button'; remove.setAttribute('aria-label', `Remove ${file.name}`);
@@ -84,15 +130,19 @@ export function mountScanner({ workerSource, demos }) {
     invalidate();
     const rejected = [];
     for (const file of files) {
+      const displayName = file.webkitRelativePath || file.name;
+      if (displayName.split('/').some(part => ['.git', 'node_modules', '.venv', 'vendor'].includes(part))) continue;
       if (!supportedSourceFile(file.name)) { rejected.push(`${file.name}: unsupported file type`); continue; }
       if (file.size > SCAN_LIMITS.maxFileBytes) { rejected.push(`${file.name}: exceeds 1 MiB`); continue; }
       if (queuedFiles.length >= SCAN_LIMITS.maxFiles) { rejected.push('Maximum 20 files per scan'); break; }
       if (queuedFiles.reduce((sum, f) => sum + f.size, file.size) > SCAN_LIMITS.maxTotalBytes) { rejected.push('Combined files exceed 5 MiB'); continue; }
-      if (!queuedFiles.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified)) queuedFiles.push(file);
+      if (!queuedFiles.some(f => (f.webkitRelativePath || f.name) === displayName && f.size === file.size && f.lastModified === file.lastModified)) queuedFiles.push(file);
     }
     renderQueue(); error(rejected.join(' · '));
   }
   sc('source-files').addEventListener('change', event => { addFiles([...event.target.files]); event.target.value = ''; });
+  sc('source-directory').addEventListener('change', event => { addFiles(event.target.files); event.target.value = ''; });
+  sc('choose-directory').addEventListener('click', () => sc('source-directory').click());
   sc('choose-files').addEventListener('click', () => sc('source-files').click());
   const drop = sc('drop-zone');
   ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => { event.preventDefault(); drop.classList.add('dragging'); }));
@@ -121,6 +171,9 @@ export function mountScanner({ workerSource, demos }) {
       && (!sc('finding-category').value || f.category === sc('finding-category').value))
       .sort((a, b) => severityRank[a.severity] - severityRank[b.severity] || a.fileName.localeCompare(b.fileName) || a.line - b.line);
     sc('scan-results-list').replaceChildren();
+    for (const button of sc('severity-chart').children) {
+      button.setAttribute('aria-pressed', String(button.firstChild.textContent === sc('finding-severity').value));
+    }
     sc('visible-findings').textContent = `${findings.length} of ${result.findings.length} findings`;
     if (!findings.length) {
       const noMatches = element('div', 'no-findings');
@@ -145,13 +198,42 @@ export function mountScanner({ workerSource, demos }) {
       details.append(element('summary', '', 'Evidence & recommendation'), element('p', '', finding.evidence),
         element('p', '', `Context: ${finding.sourceContext.kind} · source lines ${finding.sourceContext.fromLine}–${finding.sourceContext.toLine}. Source text is not included in reports.`),
         element('p', 'recommendation', finding.recommendation));
+      const example = element('pre', 'replacement-code', replacementExample(finding.language));
+      details.append(element('p', '', 'Example runtime configuration'), example);
       card.append(top, location, masked, probability, details);
       sc('scan-results-list').append(card);
     });
   }
   ['finding-file', 'finding-severity', 'finding-category'].forEach(id => sc(id).addEventListener('change', renderFindings));
+  function renderRisk() {
+    const chart = sc('severity-chart');
+    chart.replaceChildren();
+    const ruleCount = result.findings.filter(f => f.detectionMethod !== 'Source-v2 model').length;
+    const modelOnly = result.findings.length - ruleCount;
+    const scored = result.sourcePreprocessing?.candidatesClassified ?? 0;
+    sc('risk-description').textContent = `${ruleCount} rule findings, ${modelOnly} model-only findings, ${scored} candidates scored. Select a severity to filter.`;
+    for (const level of Object.keys(severityRank)) {
+      const count = result.severityCounts[level] || 0;
+      const button = element('button', 'severity-row severity-' + level.toLowerCase());
+      button.type = 'button';
+      button.append(element('span', '', level));
+      const bar = document.createElement('meter');
+      bar.max = Math.max(result.findings.length, 1);
+      bar.value = count;
+      bar.setAttribute('aria-label', level + ' findings');
+      button.append(bar, element('strong', '', String(count)));
+      button.addEventListener('click', () => {
+        const filter = sc('finding-severity');
+        filter.value = filter.value === level ? '' : level;
+        renderFindings();
+      });
+      chart.append(button);
+    }
+  }
   function renderResult(next, elapsed) {
     result = next;
+    result.durationMs = Math.round(elapsed);
+    renderRisk();
     sc('scan-empty').hidden = true; sc('scan-results-panel').hidden = false;
     sc('stat-files').textContent = result.files.length;
     sc('stat-lines').textContent = result.totalLines.toLocaleString();
@@ -161,9 +243,9 @@ export function mountScanner({ workerSource, demos }) {
     const featureStatus = preprocessing
       ? ` · ${preprocessing.candidatesPrepared} candidates prepared · ${preprocessing.candidatesClassified} model predictions` : '';
     sc('scan-status').textContent = `Scan complete · ${elapsed.toFixed(0)} ms · rules ${result.engine}${featureStatus}`;
-    sc('scan-result-status').textContent = result.findings.length ? 'Review potential exposures' : 'No rule matches';
+    sc('scan-result-status').textContent = result.findings.length ? 'Review potential exposures' : 'No findings';
     sc('scan-truncated').hidden = !result.truncated;
-    ['report-json', 'report-csv'].forEach(id => { sc(id).disabled = false; });
+    Object.keys(reportFormats).forEach(format => { sc('report-' + format).disabled = false; });
     populateFilters(); renderFindings();
     const recommendations = [...new Set(result.findings.map(f => f.recommendation))];
     sc('scan-recommendations').replaceChildren();
@@ -180,6 +262,9 @@ export function mountScanner({ workerSource, demos }) {
       let files;
       if (mode === 'paste') {
         const content = sc('source-code').value;
+        if (content.length > SCAN_LIMITS.maxFileBytes || new TextEncoder().encode(content).length > SCAN_LIMITS.maxFileBytes) {
+          throw new Error('Pasted source exceeds the 1 MiB limit.');
+        }
         if (!content.trim()) throw new Error('Paste source code before starting a scan.');
         files = [{ name: sc('source-name').value.trim() || 'pasted-code', content, language: sc('source-language').value }];
       } else if (mode === 'upload') {
@@ -190,7 +275,7 @@ export function mountScanner({ workerSource, demos }) {
           try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
           catch { throw new Error(`${file.name}: use a UTF-8 text file.`); }
           if (content.includes('\0')) throw new Error(`${file.name}: binary files are not supported.`);
-          return { name: file.name, content, language: sourceLanguage(file.name) };
+          return { name: file.webkitRelativePath || file.name, content, language: sourceLanguage(file.name) };
         }));
       } else {
         if (!demoFiles.length) throw new Error('Choose a synthetic demonstration.');
@@ -203,8 +288,16 @@ export function mountScanner({ workerSource, demos }) {
       worker = new Worker(workerURL);
       sc('scan-status').textContent = 'Scanning in an isolated local worker…';
       sc('run-scan').textContent = 'Scanning…';
+      const progress = sc('scan-progress');
+      progress.hidden = false;
+      progress.removeAttribute('value');
       worker.onmessage = event => {
         if (scanRevision !== revision) return;
+        if (event.data.progress) {
+          progress.max = event.data.progress.total;
+          progress.value = event.data.progress.done;
+          return;
+        }
         stopWorker();
         if (event.data.error) { error(event.data.error); sc('scan-status').textContent = 'Scan could not complete'; return; }
         renderResult(event.data.result, performance.now() - start);
@@ -222,12 +315,13 @@ export function mountScanner({ workerSource, demos }) {
   });
   function downloadMasked(format) {
     if (!result) return;
-    const contents = format === 'json' ? JSON.stringify(maskedScanReport(result), null, 2) + '\n' : scanReportCSV(result);
-    const url = URL.createObjectURL(new Blob([contents], { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' }));
+    const [type, serialize] = reportFormats[format];
+    const url = URL.createObjectURL(new Blob([serialize(result)], { type }));
     const link = document.createElement('a'); link.href = url; link.download = `pushguard-report.${format}`; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  sc('report-json').addEventListener('click', () => downloadMasked('json'));
-  sc('report-csv').addEventListener('click', () => downloadMasked('csv'));
+  for (const format of Object.keys(reportFormats)) {
+    sc('report-' + format).addEventListener('click', () => downloadMasked(format));
+  }
   renderQueue(); updateEditorMeta(); setView('scanner');
 }

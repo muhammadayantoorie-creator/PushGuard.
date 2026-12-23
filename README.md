@@ -11,7 +11,11 @@ short_description: AI-powered credential detection using machine learning
 
 # PushGuard | Local source scanner and model lab
 
-A responsive browser security workspace for authorized code. Paste code, select files, or try synthetic demos; review masked findings, source locations, rule evidence and remediation recommendations; download masked JSON/CSV reports. Scanning uses a local worker and makes no network requests. The existing 200-tree Random Forest and all 14 manual numerical inputs are preserved in **Model lab**.
+A responsive browser security workspace for authorized code. Paste code, select files or a folder, or try a synthetic demo. Review masked findings and download JSON, CSV, HTML or SARIF reports. Scanning uses a local worker and makes no network requests. The original 200-tree Random Forest and its 14 inputs remain available in **Model lab**.
+
+For local repository and ZIP scanning, Git hooks, and the VS Code package, see the [platform guide](docs/PLATFORM_GUIDE.md). Review the [security and privacy notes](docs/SECURITY_AND_PRIVACY.md) and [platform verification report](docs/PLATFORM_VERIFICATION.md) before deploying.
+
+The [final source evaluation](docs/FINAL_SOURCE_EVALUATION.md) records the historical error investigation, raw probability calibration checks, and same-corpus comparator results.
 
 **The source-v2 prototype is active.** The scanner keeps rule matches and runs a separate 16-feature Random Forest locally. Compatible findings show uncalibrated probabilities, and rule findings without a compatible span report an unavailable probability. Model-only findings are labeled separately. The original 14-feature Random Forest is available in the manual lab.
 

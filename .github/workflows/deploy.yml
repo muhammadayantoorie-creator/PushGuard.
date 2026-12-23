@@ -35,6 +35,7 @@ jobs:
       - run: node --test tests/predictor.test.mjs
       - run: node --test tests/scanner.test.mjs
       - run: node --test tests/source-v2.test.mjs
+      - run: node --test tests/platform.test.mjs
       - run: node scripts/evaluate_scanner.mjs --check
       - run: node scripts/audit_training.mjs --check
       - run: node scripts/evaluate_source_pipeline.mjs --check
@@ -48,6 +49,31 @@ jobs:
         with:
           name: static-browser-checks
           path: artifacts/*.png
+  repository-scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Scan changed source at the checked-out merge commit
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p artifacts
+          node scripts/pushguard.mjs --base "$PR_BASE" --format sarif --fail-on high \
+            --exclude 'tests/**' --exclude 'data/examples/**' --exclude 'src/scan-demos.js' \
+            --exclude 'static/pushguard.js' --exclude 'model/**' > artifacts/pushguard-pr.sarif
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pushguard-pr-masked
+          path: artifacts/pushguard-pr.sarif
   sync:
     needs: test
     if: ${{ github.event_name != 'pull_request' && vars.HF_SPACE_ID != '' }}

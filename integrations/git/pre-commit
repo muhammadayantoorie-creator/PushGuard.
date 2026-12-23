@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+if [ -z "${PUSHGUARD_HOME:-}" ]; then
+  printf '%s\n' 'Set PUSHGUARD_HOME to your trusted PushGuard checkout.' >&2
+  exit 2
+fi
+if [ -n "${PUSHGUARD_POLICY:-}" ]; then
+  exec node "$PUSHGUARD_HOME/scripts/pushguard.mjs" --staged --policy "$PUSHGUARD_POLICY"
+fi
+exec node "$PUSHGUARD_HOME/scripts/pushguard.mjs" --staged

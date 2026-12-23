@@ -96,17 +96,17 @@ for (const fixture of SOURCE_DEVELOPMENT) {
     assert.equal(score.falseNegatives, 0);
   });
 }
-test('challenge metrics report known misses and false positives without presenting RF scores', () => {
+test('historical challenge keeps its annotations and exposes the unresolved alias miss', () => {
   const score = evaluateSourceCorpus(SOURCE_CHALLENGE, scanSource);
-  assert.equal(score.truePositives, 10);
-  assert.equal(score.falsePositives, 1);
-  assert.equal(score.falseNegatives, 3);
-  assert.equal(score.precision, 10 / 11);
-  assert.equal(score.recall, 10 / 13);
-  assert.equal(score.f1, 20 / 24);
+  assert.equal(score.truePositives, 12);
+  assert.equal(score.falsePositives, 0);
+  assert.equal(score.falseNegatives, 1);
+  assert.equal(score.precision, 1);
+  assert.equal(score.recall, 12 / 13);
+  assert.equal(score.f1, 24 / 25);
   assert.equal(score.modelAppliedToSource, false);
   assert.deepEqual(score.results.filter(row => row.falseNegatives).map(row => row.id),
-    ['known-miss-concatenation', 'known-miss-alias', 'known-miss-char-array']);
+    ['known-miss-alias']);
 });
 test('safe context metadata and reports do not expose raw code or passwords', () => {
   const raw = 'PgContextRegression82!';

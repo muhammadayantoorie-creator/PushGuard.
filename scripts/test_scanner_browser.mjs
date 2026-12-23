@@ -12,6 +12,10 @@ export async function exerciseScanner({ page, context, artifacts }) {
   assert.match(await page.locator('#scan-error').innerText(), /Paste source code/);
   await page.locator('#source-name').fill('review.py');
   await page.locator('#source-code').fill(`# synthetic fixture\npassword = "${sourceSecret}"\nAPI_KEY = os.getenv("API_KEY")\n`);
+  assert.ok(await page.locator('#source-highlight .syntax-string').count());
+  await page.locator('#theme-toggle').click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.locator('#theme-toggle').click();
   const requests = [];
   const requestListener = request => { if (/^https?:/.test(request.url())) requests.push(request.url()); };
   context.on('request', requestListener);
@@ -47,6 +51,17 @@ export async function exerciseScanner({ page, context, artifacts }) {
     await (await downloaded).saveAs(join(artifacts, 'source-report.csv'));
     assert.equal((await readFile(join(artifacts, 'source-report.csv'), 'utf8')).includes(sourceSecret), false);
     assert.match(await readFile(join(artifacts, 'source-report.csv'), 'utf8'), /Uncalibrated/);
+    for (const type of ['html', 'sarif']) {
+      const exportPath = join(artifacts, `source-report.${type}`);
+      const download = page.waitForEvent('download');
+      await page.locator(`#report-${type}`).click();
+      await (await download).saveAs(exportPath);
+      const output = await readFile(exportPath, 'utf8');
+      assert.ok(!output.includes(sourceSecret));
+      assert.match(output, /REDACTED/);
+    }
+    await page.locator('#severity-chart button').filter({ hasText: 'High' }).click();
+    assert.equal(await page.locator('#finding-severity').inputValue(), 'High');
     assert.deepEqual(requests, [], 'Scanning/reporting must work offline without any HTTP requests.');
   } finally {
     await context.setOffline(false); context.off('request', requestListener);
@@ -131,7 +146,7 @@ export async function exerciseScanner({ page, context, artifacts }) {
   assert.equal(await page.locator('#stat-findings').innerText(), '2');
   await page.locator('#demo-select').selectOption('private-demo');
   await scan();
-  assert.equal(await page.locator('.severity-critical').count(), 1);
+  assert.equal(await page.locator('.finding-card .severity-critical').count(), 1);
   const criticalFinding = page.locator('.finding-card').filter({ has: page.locator('.severity-critical') });
   assert.match(await criticalFinding.locator('.finding-value').innerText(), /PRIVATE KEY REDACTED/);
   assert.equal(await page.getByText('SOURCE-V2 MODEL', { exact: true }).count(), 1);
