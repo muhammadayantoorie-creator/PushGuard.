@@ -14,6 +14,25 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const credentials = { Authorization: `Bearer ${token}` };
 let phase = 'validate destination';
 
+async function privateSpaceSession(metadataUrl, origin) {
+  const issued = await fetch(`${metadataUrl}/jwt`, {
+    headers: credentials, redirect: 'error', signal: AbortSignal.timeout(15000),
+  });
+  if (!issued.ok) {
+    console.error(`Hub Space session request returned HTTP ${issued.status}.`);
+    throw new Error('Space session unavailable.');
+  }
+  const { token: session } = await issued.json();
+  assert.match(session ?? '', /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$/);
+  const entry = new URL('/', origin);
+  entry.searchParams.set('__sign', session);
+  const response = await fetch(entry, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  const signedCookie = response.headers.getSetCookie()
+    .map(value => /^spaces-jwt=([A-Za-z0-9_.%-]+)(?:;|$)/.exec(value)?.[1]).find(Boolean);
+  await response.body?.cancel();
+  return { cookie: `spaces-jwt=${signedCookie ?? session}` };
+}
+
 try {
   assert.match(space ?? '', /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/i);
   assert.ok(token);
@@ -24,37 +43,31 @@ try {
   const info = await infoResponse.json();
   assert.equal(info.id?.toLowerCase(), space.toLowerCase());
   assert.equal(info.sdk, 'static');
-  // Use the Hub-reported subdomain for this verified Space. Never forward the
-  // deployment credential to a redirect, custom host, or browser JavaScript.
+  // Use the Hub-reported subdomain for this verified Space. Only the Hub API
+  // receives the deployment token. The app origin receives its Space session.
   const subdomain = info.subdomain ?? `${owner}-${repo}`.toLowerCase();
   assert.match(subdomain, /^[a-z0-9-]+$/);
   const origin = `https://${subdomain}.hf.space`;
   const bundleSha = hash(await readFile(new URL('../static/pushguard.js', import.meta.url)));
+  phase = 'open private Space session';
+  const headers = info.private ? await privateSpaceSession(metadataUrl, origin) : {};
   phase = 'wait for the published bundle';
-  let liveHeaders;
-  let lastStatus = 'unknown';
-  const headerOptions = info.private
-    ? [{ 'X-HF-Authorization': `Bearer ${token}` }, credentials]
-    : [{}];
-  for (let attempt = 0; attempt < 16 && !liveHeaders; attempt++) {
-    for (const headers of headerOptions) {
-      const response = await fetch(`${origin}/static/pushguard.js`, {
-        headers, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
-      }).catch(() => null);
-      if (!response) continue;
+  let verified = false, lastStatus = 'unknown';
+  for (let attempt = 0; attempt < 16 && !verified; attempt++) {
+    const response = await fetch(`${origin}/static/pushguard.js`, {
+      headers, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
+    }).catch(() => null);
+    if (response) {
       lastStatus = response.status;
       if (response.ok) {
-        if (hash(Buffer.from(await response.arrayBuffer())) === bundleSha) {
-          liveHeaders = headers;
-          break;
-        }
+        verified = hash(Buffer.from(await response.arrayBuffer())) === bundleSha;
       } else {
         await response.body?.cancel();
       }
     }
-    if (!liveHeaders) await delay(5000);
+    if (!verified) await delay(5000);
   }
-  if (!liveHeaders) {
+  if (!verified) {
     console.error(`Live asset did not match the release bundle. Last HTTP status: ${lastStatus}.`);
     throw new Error('Live bundle unavailable');
   }
@@ -68,6 +81,10 @@ try {
   try {
     const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block',
       viewport: { width: 1440, height: 1080 } });
+    if (headers.cookie) {
+      await context.addCookies([{ name: 'spaces-jwt', value: headers.cookie.slice('spaces-jwt='.length),
+        url: origin, httpOnly: true, secure: true }]);
+    }
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin || !assets.has(url.pathname) || request.method() !== 'GET') {
@@ -75,7 +92,7 @@ try {
         return;
       }
       try {
-        const response = await route.fetch({ headers: { ...request.headers(), ...liveHeaders }, maxRedirects: 0 });
+        const response = await route.fetch({ headers: { ...request.headers(), ...headers }, maxRedirects: 0 });
         if (!response.ok()) throw new Error('Static asset unavailable.');
         if (url.pathname === '/static/pushguard.js' && hash(await response.body()) !== bundleSha) {
           throw new Error('Browser bundle differs from release.');
